@@ -43,7 +43,7 @@ warnings.filterwarnings('ignore')
 # CONFIGURATION
 # ============================================================================
 
-DATA_DIR = Path.home() / "Documents" / "MasterThesis" / "PyPSA_Model" / "data"
+DATA_DIR = Path.home() / "Documents" / "MasterThesis" / "Telemark_Model" / "data"
 
 TRANSFORMER_CSV = DATA_DIR / "Transformatorstasjoner.csv"
 TRANSMISSION_CSV = DATA_DIR / "Transmisjonsnett luftledning.csv"
