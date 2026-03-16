@@ -86,10 +86,6 @@ mamba install pypsa pandas numpy matplotlib
 
 The raw data is in UTM Zone 33N. The plotting code includes a built-in converter to WGS84 lat/lon for geographic visualization.
 
-## License
-
-[Add your license here]
-
 ## Author
 
-[Your Name] — Master's Thesis, [Your University], 2026
+Daniel James Whiting — Master's Thesis, University of South-Eastern Norway, 2026
