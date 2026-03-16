@@ -1,0 +1,1128 @@
+# -*- coding: utf-8 -*-
+"""
+Telemark Power Grid - PyPSA Network Topology
+=============================================
+Master Thesis Project
+
+PHASE 1: Build and inspect the network topology.
+- Buses from transformer stations
+- Lines from transmission (420/300 kV) and regional (132/66 kV) grids
+- Transformer links connecting voltage levels at multi-voltage stations
+- Hydro and solar generators (capacity only, no dispatch)
+- NO loads, NO slack bus, NO power flow
+
+Once the topology is verified, further scripts will handle:
+- Load assignment from municipal consumption data
+- External grid connections / power exchange
+- Network aggregation (if desired)
+- Scenario analysis (nuclear, expanded solar, etc.)
+- Power flow and OPF
+
+Coordinate system: EUREF89 UTM Zone 33 (EPSG:25833)
+
+Author: [Your Name]
+Date: 2026
+"""
+
+import pypsa
+import pandas as pd
+import numpy as np
+import struct
+import csv
+import re
+import math
+import warnings
+import os
+from pathlib import Path
+import matplotlib.pyplot as plt
+import matplotlib.lines as mlines
+
+warnings.filterwarnings('ignore')
+
+# ============================================================================
+# CONFIGURATION
+# ============================================================================
+
+DATA_DIR = Path.home() / "Documents" / "MasterThesis" / "PyPSA_Model" / "data"
+
+TRANSFORMER_CSV = DATA_DIR / "Transformatorstasjoner.csv"
+TRANSMISSION_CSV = DATA_DIR / "Transmisjonsnett luftledning.csv"
+REGIONAL_CSV = DATA_DIR / "Regionalnett luftledning.csv"
+HYDRO_CSV = DATA_DIR / "Vannkraftverk.csv"
+SOLAR_CSV = DATA_DIR / "Solkraft_konsesjonsbehandling.csv"
+KOMMUNE_CSV = DATA_DIR / "Kommunegrense_N250.csv"
+
+TRANSMISSION_SHP = DATA_DIR / "Transmisjonsnett luftledning.shp"
+REGIONAL_SHP = DATA_DIR / "Regionalnett luftledning.shp"
+KOMMUNE_SHP = DATA_DIR / "Kommunegrense_N250.shp"
+HYDRO_SHP = DATA_DIR / "Vannkraftverk.shp"
+SOLAR_SHP = DATA_DIR / "Solkraft_konsesjonsbehandling.shp"
+
+# Maximum distance (meters) to snap a line endpoint to a bus
+MAX_SNAP_DISTANCE = 5000
+
+# Include solar plants by status
+INCLUDE_SOLAR_PLANNED = False
+INCLUDE_SOLAR_APPROVED = True
+
+# Typical line parameters per voltage level (per km)
+LINE_PARAMS = {
+    420: {"r_per_km": 0.028, "x_per_km": 0.270, "s_nom": 1500},
+    300: {"r_per_km": 0.035, "x_per_km": 0.290, "s_nom": 1000},
+    145: {"r_per_km": 0.060, "x_per_km": 0.330, "s_nom": 300},
+    132: {"r_per_km": 0.067, "x_per_km": 0.340, "s_nom": 280},
+    66:  {"r_per_km": 0.120, "x_per_km": 0.380, "s_nom": 100},
+}
+
+# Transformer link capacities between voltage levels (MVA)
+TRANSFORMER_CAPACITY = {
+    (420, 300): 600,
+    (420, 132): 400,
+    (300, 132): 400,
+    (300, 66):  200,
+    (132, 66):  200,
+}
+
+
+# ============================================================================
+# SHAPEFILE PARSER
+# ============================================================================
+
+def read_shp(filepath):
+    """Parse a .shp file. Returns list of geometry dicts."""
+    records = []
+    with open(filepath, 'rb') as f:
+        file_code = struct.unpack('>i', f.read(4))[0]
+        assert file_code == 9994, f"Not a valid shapefile: {filepath}"
+        f.seek(24)
+        file_length = struct.unpack('>i', f.read(4))[0] * 2
+        f.seek(32)
+        shape_type = struct.unpack('<i', f.read(4))[0]
+        f.seek(100)
+
+        while f.tell() < file_length:
+            rec_num = struct.unpack('>i', f.read(4))[0]
+            content_len = struct.unpack('>i', f.read(4))[0] * 2
+            start_pos = f.tell()
+            st = struct.unpack('<i', f.read(4))[0]
+
+            if st == 0:
+                records.append(None)
+            elif st == 1:  # Point
+                x, y = struct.unpack('<2d', f.read(16))
+                records.append({'type': 'Point', 'x': x, 'y': y})
+            elif st in (3, 5):  # Polyline or Polygon
+                _bbox = struct.unpack('<4d', f.read(32))
+                num_parts = struct.unpack('<i', f.read(4))[0]
+                num_points = struct.unpack('<i', f.read(4))[0]
+                parts = list(struct.unpack(f'<{num_parts}i', f.read(4 * num_parts)))
+                points = []
+                for _ in range(num_points):
+                    x, y = struct.unpack('<2d', f.read(16))
+                    points.append((x, y))
+                records.append({
+                    'type': 'Polyline' if st == 3 else 'Polygon',
+                    'parts': parts,
+                    'points': points,
+                })
+            else:
+                records.append(None)
+            f.seek(start_pos + content_len)
+    return records
+
+
+# ============================================================================
+# DATA LOADING
+# ============================================================================
+
+def parse_utm_geometry(geom_str):
+    """Parse 'X: 191689.37, Y: 6561676.35, Z: NaN' into (x, y)."""
+    match = re.search(r'X:\s*([\d.]+),\s*Y:\s*([\d.]+)', geom_str)
+    if match:
+        return float(match.group(1)), float(match.group(2))
+    return None, None
+
+
+def load_transformer_stations(csv_path):
+    """Load transformer stations from CSV."""
+    rows = []
+    with open(csv_path, 'r', encoding='utf-8-sig') as f:
+        reader = csv.DictReader(f)
+        for row in reader:
+            x, y = parse_utm_geometry(row['geometry'])
+            if x is not None:
+                rows.append({
+                    'name': row['Navn'].strip(),
+                    'owner': row.get('Eier', '').strip(),
+                    'x_utm': x,
+                    'y_utm': y,
+                    'nve_id': row.get('nveNetbasID', ''),
+                    'year': row.get('driftsattaar', ''),
+                })
+    df = pd.DataFrame(rows)
+    print(f"  Loaded {len(df)} transformer stations")
+    return df
+
+
+def load_lines_with_geometry(csv_path, shp_path):
+    """Load line data from CSV and geometry from .shp (matched by index)."""
+    csv_rows = []
+    with open(csv_path, 'r', encoding='utf-8-sig') as f:
+        reader = csv.DictReader(f)
+        for row in reader:
+            voltage = row.get('spenning_kV', '').strip()
+            try:
+                voltage = int(voltage)
+            except ValueError:
+                voltage = 0
+            csv_rows.append({
+                'name': row.get('navn', '').strip(),
+                'voltage_kv': voltage,
+                'length_m': float(row.get('Shape.STLength()', 0)),
+                'owner': row.get('Eier', '').strip(),
+                'year': row.get('driftsattaar', ''),
+            })
+
+    geometries = read_shp(shp_path)
+
+    for i, attrs in enumerate(csv_rows):
+        if i < len(geometries) and geometries[i] is not None:
+            pts = geometries[i]['points']
+            attrs['start_x'] = pts[0][0]
+            attrs['start_y'] = pts[0][1]
+            attrs['end_x'] = pts[-1][0]
+            attrs['end_y'] = pts[-1][1]
+            attrs['geometry_points'] = pts
+        else:
+            attrs['start_x'] = None
+            attrs['start_y'] = None
+            attrs['end_x'] = None
+            attrs['end_y'] = None
+            attrs['geometry_points'] = []
+
+    df = pd.DataFrame(csv_rows)
+    print(f"  Loaded {len(df)} lines "
+          f"(voltages: {sorted(df['voltage_kv'].unique())})")
+    return df
+
+
+def load_hydro_plants(csv_path, shp_path):
+    """Load operational hydro power plants."""
+    csv_rows = []
+    with open(csv_path, 'r', encoding='utf-8-sig') as f:
+        reader = csv.DictReader(f)
+        for row in reader:
+            try:
+                mw = float(row.get('ytelse_MW', 0))
+            except ValueError:
+                mw = 0
+            try:
+                gwh = float(row.get('energiekv', 0))
+            except ValueError:
+                gwh = 0
+            csv_rows.append({
+                'name': row.get('vannkrv', '').strip(),
+                'type': row.get('vannkrvTyp', '').strip(),
+                'status': row.get('status', '').strip(),
+                'capacity_mw': mw,
+                'energy_gwh': gwh,
+                'kommune_nr': row.get('kommuneNr', ''),
+                'kommune': row.get('kommNavn', '').strip(),
+            })
+
+    geometries = read_shp(shp_path)
+    for i, attrs in enumerate(csv_rows):
+        if i < len(geometries) and geometries[i] is not None:
+            attrs['x_utm'] = geometries[i]['x']
+            attrs['y_utm'] = geometries[i]['y']
+        else:
+            attrs['x_utm'] = None
+            attrs['y_utm'] = None
+
+    df = pd.DataFrame(csv_rows)
+    df = df[df['status'] == 'Drift'].copy()
+    print(f"  Loaded {len(df)} operational hydro plants "
+          f"(total: {df['capacity_mw'].sum():.0f} MW)")
+    return df
+
+
+def load_solar_plants(csv_path, shp_path,
+                      include_planned=False, include_approved=True):
+    """Load solar power plants."""
+    csv_rows = []
+    with open(csv_path, 'r', encoding='utf-8-sig') as f:
+        reader = csv.DictReader(f)
+        for row in reader:
+            try:
+                mw = float(row.get('effekt_MW', 0) or 0)
+            except ValueError:
+                mw = 0
+            csv_rows.append({
+                'name': row.get('anleggNavn', '').strip(),
+                'status': row.get('status', '').strip(),
+                'capacity_mw': mw,
+                'kommune': row.get('kommune', '').strip(),
+            })
+
+    geometries = read_shp(shp_path)
+    for i, attrs in enumerate(csv_rows):
+        if i < len(geometries) and geometries[i] is not None:
+            attrs['x_utm'] = geometries[i]['x']
+            attrs['y_utm'] = geometries[i]['y']
+        else:
+            attrs['x_utm'] = None
+            attrs['y_utm'] = None
+
+    df = pd.DataFrame(csv_rows)
+    keep = []
+    if include_approved:
+        keep.append('Vedtatt')
+    if include_planned:
+        keep.extend(['Planlagt, prosjektert', 'Konsesjon søkt', 'Melding'])
+    df = df[df['status'].isin(keep) & (df['capacity_mw'] > 0)].copy()
+    print(f"  Loaded {len(df)} solar plants "
+          f"(total: {df['capacity_mw'].sum():.0f} MW)")
+    return df
+
+
+def load_kommune_boundaries(csv_path, shp_path):
+    """Load kommune boundaries (polygons) for Telemark."""
+    csv_rows = []
+    with open(csv_path, 'r', encoding='utf-8-sig') as f:
+        reader = csv.DictReader(f)
+        for row in reader:
+            csv_rows.append({
+                'kommune_nr': row.get('kommNr', '').strip(),
+                'kommune': row.get('kommune', '').strip(),
+                'fylke_nr': row.get('fyNr', '').strip(),
+                'fylke': row.get('fylke', '').strip(),
+            })
+
+    geometries = read_shp(shp_path)
+    for i, attrs in enumerate(csv_rows):
+        if i < len(geometries) and geometries[i] is not None:
+            attrs['polygon'] = geometries[i]['points']
+            attrs['parts'] = geometries[i].get('parts', [0])
+        else:
+            attrs['polygon'] = []
+            attrs['parts'] = []
+
+    df = pd.DataFrame(csv_rows)
+    df_telemark = df[df['fylke_nr'] == '40'].copy()
+    print(f"  Loaded {len(df_telemark)} Telemark kommuner")
+    return df_telemark
+
+
+# ============================================================================
+# SPATIAL UTILITIES
+# ============================================================================
+
+def find_nearest_bus(x, y, buses_df, max_dist=None):
+    """Find nearest bus to point (x, y). Returns (bus_id, distance_m)."""
+    if x is None or y is None:
+        return None, float('inf')
+    dx = buses_df['x_utm'] - x
+    dy = buses_df['y_utm'] - y
+    distances = np.sqrt(dx**2 + dy**2)
+    idx = distances.idxmin()
+    dist = distances[idx]
+    if max_dist is not None and dist > max_dist:
+        return None, dist
+    return buses_df.loc[idx, 'bus_id'], dist
+
+
+def _ray_cast(x, y, polygon):
+    """Ray-casting point-in-polygon test."""
+    n = len(polygon)
+    inside = False
+    j = n - 1
+    for i in range(n):
+        xi, yi = polygon[i]
+        xj, yj = polygon[j]
+        if ((yi > y) != (yj > y)) and \
+           (x < (xj - xi) * (y - yi) / (yj - yi) + xi):
+            inside = not inside
+        j = i
+    return inside
+
+
+def point_in_polygon(x, y, polygon_points, parts=None):
+    """Check if point is inside polygon (handles multi-part)."""
+    if not polygon_points:
+        return False
+    if parts is None or len(parts) <= 1:
+        return _ray_cast(x, y, polygon_points)
+    # Multi-part: first ring is outer, rest are holes
+    part_groups = []
+    for i, start in enumerate(parts):
+        end = parts[i + 1] if i + 1 < len(parts) else len(polygon_points)
+        part_groups.append(polygon_points[start:end])
+    inside = _ray_cast(x, y, part_groups[0])
+    for ring in part_groups[1:]:
+        if _ray_cast(x, y, ring):
+            inside = not inside
+    return inside
+
+
+def assign_kommune(x, y, kommune_df):
+    """Assign a point to a kommune."""
+    if x is None or y is None:
+        return None, None
+    for _, row in kommune_df.iterrows():
+        if point_in_polygon(x, y, row['polygon'], row.get('parts')):
+            return row['kommune_nr'], row['kommune']
+    return None, None
+
+
+# ============================================================================
+# NETWORK BUILDING
+# ============================================================================
+
+def create_buses(stations_df, kommune_df):
+    """Create bus definitions from transformer stations."""
+    buses = stations_df.copy()
+
+    # Create unique bus IDs
+    name_counts = {}
+    bus_ids = []
+    for name in buses['name']:
+        clean = re.sub(r'[^\w]', '_', name).strip('_')
+        if not clean:
+            clean = "UNNAMED"
+        name_counts[clean] = name_counts.get(clean, 0) + 1
+        if name_counts[clean] > 1:
+            clean = f"{clean}_{name_counts[clean]}"
+        bus_ids.append(clean)
+    buses['bus_id'] = bus_ids
+
+    # Assign kommuner
+    print("  Assigning buses to kommuner...")
+    kommune_nrs, kommune_names = [], []
+    for _, row in buses.iterrows():
+        knr, kname = assign_kommune(row['x_utm'], row['y_utm'], kommune_df)
+        kommune_nrs.append(knr)
+        kommune_names.append(kname)
+    buses['kommune_nr'] = kommune_nrs
+    buses['kommune'] = kommune_names
+
+    assigned = buses['kommune'].notna().sum()
+    print(f"  {assigned}/{len(buses)} buses assigned to a kommune")
+    return buses
+
+
+def match_lines_to_buses(lines_df, buses_df, max_snap_dist=MAX_SNAP_DISTANCE):
+    """Match each line's endpoints to nearest bus. Creates external buses
+    for endpoints beyond max_snap_dist (border crossings)."""
+
+    def extract_endpoint_name(line_name, position):
+        if not line_name:
+            return None
+        parts = re.split(r'\s*-\s*', line_name, maxsplit=1)
+        if len(parts) < 2:
+            return None
+        raw = parts[0].strip() if position == 'start' else parts[-1].strip()
+        raw = re.sub(r'\s+del\s+\d+$', '', raw)
+        raw = re.sub(r'\s+\d+$', '', raw)
+        raw = re.sub(r'\s*\(.*\)', '', raw).strip()
+        return raw
+
+    external_buses = []
+    bus0_list, bus1_list = [], []
+    dist0_list, dist1_list = [], []
+
+    for idx, line in lines_df.iterrows():
+        b0, d0 = find_nearest_bus(line['start_x'], line['start_y'],
+                                   buses_df, max_dist=None)
+        b1, d1 = find_nearest_bus(line['end_x'], line['end_y'],
+                                   buses_df, max_dist=None)
+
+        if d0 > max_snap_dist:
+            ext_label = extract_endpoint_name(line['name'], 'start')
+            ext_name = f"EXT_{ext_label}" if ext_label else f"EXT_LINE{idx}_start"
+            ext_name = re.sub(r'[^\w]', '_', ext_name).strip('_')
+            external_buses.append({
+                'bus_id': ext_name, 'name': ext_name,
+                'x_utm': line['start_x'], 'y_utm': line['start_y'],
+                'owner': 'External (boundary)',
+                'kommune': None, 'kommune_nr': None,
+            })
+            b0 = ext_name
+
+        if d1 > max_snap_dist:
+            ext_label = extract_endpoint_name(line['name'], 'end')
+            ext_name = f"EXT_{ext_label}" if ext_label else f"EXT_LINE{idx}_end"
+            ext_name = re.sub(r'[^\w]', '_', ext_name).strip('_')
+            external_buses.append({
+                'bus_id': ext_name, 'name': ext_name,
+                'x_utm': line['end_x'], 'y_utm': line['end_y'],
+                'owner': 'External (boundary)',
+                'kommune': None, 'kommune_nr': None,
+            })
+            b1 = ext_name
+
+        bus0_list.append(b0)
+        bus1_list.append(b1)
+        dist0_list.append(d0)
+        dist1_list.append(d1)
+
+    lines_df = lines_df.copy()
+    lines_df['bus0'] = bus0_list
+    lines_df['bus1'] = bus1_list
+    lines_df['snap_dist0'] = dist0_list
+    lines_df['snap_dist1'] = dist1_list
+
+    if external_buses:
+        ext_df = pd.DataFrame(external_buses).drop_duplicates(subset='bus_id')
+        print(f"  Created {len(ext_df)} external boundary buses")
+    else:
+        ext_df = pd.DataFrame()
+
+    same_bus = lines_df[lines_df['bus0'] == lines_df['bus1']]
+    if len(same_bus) > 0:
+        print(f"  NOTE: {len(same_bus)} line segments have both endpoints "
+              f"at same bus (will be skipped)")
+
+    return lines_df, ext_df
+
+
+def compute_line_impedance(voltage_kv, length_m):
+    """Compute r, x, s_nom from voltage level and length."""
+    length_km = length_m / 1000.0
+    closest_v = min(LINE_PARAMS.keys(), key=lambda v: abs(v - voltage_kv))
+    params = LINE_PARAMS[closest_v]
+    return (params['r_per_km'] * length_km,
+            params['x_per_km'] * length_km,
+            params['s_nom'])
+
+
+def determine_bus_voltage(buses_df, lines_df):
+    """Determine voltage level(s) of each bus from connected lines."""
+    bus_voltages = {}
+    for _, line in lines_df.iterrows():
+        v = line['voltage_kv']
+        if v <= 0:
+            continue
+        for bus in [line.get('bus0'), line.get('bus1')]:
+            if bus and bus in buses_df['bus_id'].values:
+                if bus not in bus_voltages:
+                    bus_voltages[bus] = set()
+                bus_voltages[bus].add(v)
+
+    v_nominal, v_levels = [], []
+    for _, row in buses_df.iterrows():
+        bid = row['bus_id']
+        if bid in bus_voltages:
+            voltages = sorted(bus_voltages[bid], reverse=True)
+            v_nominal.append(voltages[0])
+            v_levels.append(voltages)
+        else:
+            v_nominal.append(132)
+            v_levels.append([132])
+
+    buses_df = buses_df.copy()
+    buses_df['v_nom'] = v_nominal
+    buses_df['voltage_levels'] = v_levels
+    return buses_df
+
+
+def identify_transformer_buses(buses_df):
+    """Find buses with multiple voltage levels needing transformers."""
+    trafo_list = []
+    for _, row in buses_df.iterrows():
+        levels = row.get('voltage_levels', [])
+        if len(levels) > 1:
+            sorted_v = sorted(levels, reverse=True)
+            for i in range(len(sorted_v) - 1):
+                trafo_list.append((row['bus_id'], sorted_v[i], sorted_v[i + 1]))
+    return trafo_list
+
+
+def build_network(buses_df, transmission_lines, regional_lines,
+                  hydro_df, solar_df):
+    """
+    Build the PyPSA network TOPOLOGY.
+    Includes: buses, lines, transformer links, generators.
+    Does NOT include: loads, slack bus, or any solving.
+    """
+    network = pypsa.Network()
+    network.set_snapshots(pd.date_range("2026-01-01", periods=1, freq="h"))
+
+    print("\n" + "=" * 60)
+    print("BUILDING NETWORK TOPOLOGY")
+    print("=" * 60)
+
+    # ------------------------------------------------------------------
+    # 1. Combine all lines
+    # ------------------------------------------------------------------
+    all_lines = pd.concat([transmission_lines, regional_lines],
+                          ignore_index=True)
+    print(f"\nTotal line segments: {len(all_lines)}")
+
+    # ------------------------------------------------------------------
+    # 2. Match line endpoints to buses
+    # ------------------------------------------------------------------
+    print("\nMatching line endpoints to stations...")
+    all_lines, ext_buses = match_lines_to_buses(all_lines, buses_df)
+
+    if not ext_buses.empty:
+        for col in buses_df.columns:
+            if col not in ext_buses.columns:
+                ext_buses[col] = None
+        buses_df = pd.concat([buses_df, ext_buses[buses_df.columns]],
+                             ignore_index=True)
+
+    # ------------------------------------------------------------------
+    # 3. Determine bus voltage levels
+    # ------------------------------------------------------------------
+    print("Determining bus voltage levels...")
+    buses_df = determine_bus_voltage(buses_df, all_lines)
+
+    # ------------------------------------------------------------------
+    # 4. Add buses (split multi-voltage stations into sub-buses)
+    # ------------------------------------------------------------------
+    print(f"\nAdding {len(buses_df)} buses...")
+    bus_registry = {}  # maps (bus_id, voltage) -> pypsa_bus_name
+
+    for _, row in buses_df.iterrows():
+        bid = row['bus_id']
+        levels = row.get('voltage_levels', [row.get('v_nom', 132)])
+
+        if len(levels) > 1:
+            for v in levels:
+                sub_name = f"{bid}_{v}"
+                bus_registry[(bid, v)] = sub_name
+                network.add("Bus", sub_name, v_nom=v,
+                            x=row.get('x_utm', 0),
+                            y=row.get('y_utm', 0),
+                            carrier="AC")
+        else:
+            v = levels[0] if levels else 132
+            bus_registry[(bid, v)] = bid
+            network.add("Bus", bid, v_nom=v,
+                        x=row.get('x_utm', 0),
+                        y=row.get('y_utm', 0),
+                        carrier="AC")
+
+    print(f"  {len(network.buses)} PyPSA buses "
+          f"(including sub-buses for multi-voltage stations)")
+
+    # ------------------------------------------------------------------
+    # 5. Add transformer links at multi-voltage stations
+    # ------------------------------------------------------------------
+    trafo_list = identify_transformer_buses(buses_df)
+    print(f"\nAdding {len(trafo_list)} transformer links...")
+
+    for bus_id, v_high, v_low in trafo_list:
+        bus_high = bus_registry.get((bus_id, v_high))
+        bus_low = bus_registry.get((bus_id, v_low))
+        if bus_high and bus_low:
+            capacity = TRANSFORMER_CAPACITY.get(
+                (v_high, v_low), 200)  # default 200 MVA
+            trafo_name = f"TR_{bus_id}_{v_high}_{v_low}"
+            network.add("Link", trafo_name,
+                        bus0=bus_high, bus1=bus_low,
+                        p_nom=capacity,
+                        efficiency=1.0,
+                        p_min_pu=-1)  # bidirectional
+
+    print(f"  {len(network.links)} transformer links")
+
+    # ------------------------------------------------------------------
+    # 6. Add lines
+    # ------------------------------------------------------------------
+    def resolve_bus(bus_id, voltage):
+        key = (bus_id, voltage)
+        if key in bus_registry:
+            return bus_registry[key]
+        station_keys = [k for k in bus_registry if k[0] == bus_id]
+        if station_keys:
+            closest = min(station_keys, key=lambda k: abs(k[1] - voltage))
+            return bus_registry[closest]
+        if bus_id in network.buses.index:
+            return bus_id
+        return None
+
+    print("\nAdding lines...")
+    line_count, skipped = 0, 0
+    for idx, line in all_lines.iterrows():
+        b0, b1 = line.get('bus0'), line.get('bus1')
+        v = line['voltage_kv'] if line['voltage_kv'] > 0 else 132
+
+        if b0 is None or b1 is None:
+            skipped += 1; continue
+
+        bus0_r = resolve_bus(b0, v)
+        bus1_r = resolve_bus(b1, v)
+
+        if bus0_r is None or bus1_r is None:
+            skipped += 1; continue
+        if bus0_r == bus1_r:
+            skipped += 1; continue
+
+        r, x, s_nom = compute_line_impedance(v, line['length_m'])
+
+        line_name = line['name'] if line['name'] else f"LINE_{idx}"
+        if line_name in network.lines.index:
+            line_name = f"{line_name}_{idx}"
+
+        network.add("Line", line_name,
+                     bus0=bus0_r, bus1=bus1_r,
+                     r=r, x=x, s_nom=s_nom,
+                     length=line['length_m'] / 1000.0)
+        line_count += 1
+
+    print(f"  {line_count} lines added ({skipped} skipped)")
+
+    # ------------------------------------------------------------------
+    # 7. Add hydro generators
+    # ------------------------------------------------------------------
+    print("\nAdding hydro generators...")
+    gen_count = 0
+    for _, plant in hydro_df.iterrows():
+        bus, dist = find_nearest_bus(plant.get('x_utm'), plant.get('y_utm'),
+                                      buses_df)
+        if bus is None:
+            continue
+        station_keys = [k for k in bus_registry if k[0] == bus]
+        if station_keys:
+            pypsa_bus = bus_registry[min(station_keys, key=lambda k: k[1])]
+        elif bus in network.buses.index:
+            pypsa_bus = bus
+        else:
+            continue
+
+        gen_name = f"HYDRO_{plant['name']}"
+        if gen_name in network.generators.index:
+            gen_name = f"{gen_name}_{plant.get('kommune', '')}"
+
+        network.add("Generator", gen_name, bus=pypsa_bus,
+                     p_nom=plant['capacity_mw'], carrier="hydro")
+        gen_count += 1
+
+    print(f"  {gen_count} hydro generators "
+          f"({hydro_df['capacity_mw'].sum():.0f} MW)")
+
+    # ------------------------------------------------------------------
+    # 8. Add solar generators
+    # ------------------------------------------------------------------
+    if len(solar_df) > 0:
+        print("\nAdding solar generators...")
+        for _, plant in solar_df.iterrows():
+            bus, dist = find_nearest_bus(plant.get('x_utm'), plant.get('y_utm'),
+                                          buses_df)
+            if bus is None:
+                continue
+            station_keys = [k for k in bus_registry if k[0] == bus]
+            if station_keys:
+                pypsa_bus = bus_registry[min(station_keys, key=lambda k: k[1])]
+            elif bus in network.buses.index:
+                pypsa_bus = bus
+            else:
+                continue
+            network.add("Generator", f"SOLAR_{plant['name']}",
+                         bus=pypsa_bus, p_nom=plant['capacity_mw'],
+                         carrier="solar")
+
+        print(f"  {solar_df['capacity_mw'].sum():.0f} MW solar")
+
+    return network, buses_df, all_lines, bus_registry
+
+
+# ============================================================================
+# NETWORK INSPECTION
+# ============================================================================
+
+def inspect_network(network):
+    """Print detailed topology summary."""
+    print("\n" + "=" * 60)
+    print("NETWORK TOPOLOGY SUMMARY")
+    print("=" * 60)
+
+    print("\n  Components:")
+    print(f"    Buses:            {len(network.buses)}")
+    print(f"    Lines:            {len(network.lines)}")
+    print(f"    Transformer links:{len(network.links)}")
+    print(f"    Generators:       {len(network.generators)}")
+
+    # Buses by voltage level
+    print("\n  Buses by voltage level:")
+    for v, group in network.buses.groupby('v_nom'):
+        print(f"    {int(v):>4d} kV: {len(group):3d} buses")
+
+    # Lines summary
+    print("\n  Lines:")
+    total_km = network.lines['length'].sum()
+    print(f"    Total length: {total_km:.0f} km")
+    for s_nom in sorted(network.lines['s_nom'].unique(), reverse=True):
+        group = network.lines[network.lines['s_nom'] == s_nom]
+        # Determine voltage from s_nom
+        v_label = {1500: '420 kV', 1000: '300 kV', 300: '145 kV',
+                   280: '132 kV', 100: '66 kV'}.get(int(s_nom), f'{int(s_nom)} MVA')
+        print(f"    {v_label:>10s}: {len(group):3d} lines, "
+              f"{group['length'].sum():.0f} km")
+
+    # Generation
+    print("\n  Generation capacity:")
+    for carrier, group in network.generators.groupby('carrier'):
+        print(f"    {carrier:>8s}: {group['p_nom'].sum():8.1f} MW "
+              f"({len(group)} units)")
+
+    # Connectivity check
+    connected = (set(network.lines['bus0']) | set(network.lines['bus1']) |
+                 set(network.links['bus0']) | set(network.links['bus1']))
+    isolated = set(network.buses.index) - connected
+    if isolated:
+        print(f"\n  ⚠ {len(isolated)} isolated buses (no connections):")
+        for b in sorted(isolated):
+            v = network.buses.loc[b, 'v_nom']
+            print(f"      {b} ({int(v)} kV)")
+
+    # Sub-networks (connected components)
+    # Simple BFS to count connected components
+    adj = {}
+    for _, line in network.lines.iterrows():
+        adj.setdefault(line['bus0'], set()).add(line['bus1'])
+        adj.setdefault(line['bus1'], set()).add(line['bus0'])
+    for _, link in network.links.iterrows():
+        adj.setdefault(link['bus0'], set()).add(link['bus1'])
+        adj.setdefault(link['bus1'], set()).add(link['bus0'])
+
+    visited = set()
+    components = []
+    for bus in network.buses.index:
+        if bus not in visited and bus in adj:
+            # BFS
+            component = set()
+            queue = [bus]
+            while queue:
+                node = queue.pop(0)
+                if node not in visited:
+                    visited.add(node)
+                    component.add(node)
+                    for neighbor in adj.get(node, []):
+                        if neighbor not in visited:
+                            queue.append(neighbor)
+            components.append(component)
+
+    print(f"\n  Connected sub-networks: {len(components)}")
+    for i, comp in enumerate(sorted(components, key=len, reverse=True)):
+        voltages = set()
+        for b in comp:
+            if b in network.buses.index:
+                voltages.add(int(network.buses.loc[b, 'v_nom']))
+        print(f"    Sub-network {i+1}: {len(comp)} buses "
+              f"(voltages: {sorted(voltages, reverse=True)})")
+
+    # External boundary buses
+    ext_buses = [b for b in network.buses.index if b.startswith('EXT_')]
+    if ext_buses:
+        print(f"\n  External boundary buses ({len(ext_buses)}):")
+        for b in sorted(ext_buses):
+            v = int(network.buses.loc[b, 'v_nom'])
+            print(f"      {b} ({v} kV)")
+
+
+def export_network(network, buses_df, output_dir="telemark_pypsa_export"):
+    """Export the network to CSV files for later use."""
+    os.makedirs(output_dir, exist_ok=True)
+    network.export_to_csv_folder(output_dir)
+    print(f"  Network exported to {output_dir}/")
+
+    # Also export bus metadata (kommune assignments etc.)
+    export_cols = ['bus_id', 'name', 'x_utm', 'y_utm', 'v_nom',
+                   'kommune', 'kommune_nr', 'owner']
+    available_cols = [c for c in export_cols if c in buses_df.columns]
+    buses_df[available_cols].to_csv(
+        os.path.join(output_dir, "bus_metadata.csv"), index=False)
+    print(f"  Bus metadata exported to {output_dir}/bus_metadata.csv")
+
+
+# ============================================================================
+# MAIN
+# ============================================================================
+
+def main():
+    print("=" * 60)
+    print("TELEMARK POWER GRID - NETWORK TOPOLOGY")
+    print("=" * 60)
+
+    # --- Load data ---
+    print("\n--- Loading data ---\n")
+
+    print("Transformer stations:")
+    stations = load_transformer_stations(TRANSFORMER_CSV)
+
+    print("\nTransmission lines (420/300 kV):")
+    transmission = load_lines_with_geometry(TRANSMISSION_CSV, TRANSMISSION_SHP)
+
+    print("\nRegional lines (132/66 kV):")
+    regional = load_lines_with_geometry(REGIONAL_CSV, REGIONAL_SHP)
+
+    print("\nHydro power plants:")
+    hydro = load_hydro_plants(HYDRO_CSV, HYDRO_SHP)
+
+    print("\nSolar power plants:")
+    solar = load_solar_plants(SOLAR_CSV, SOLAR_SHP,
+                              include_planned=INCLUDE_SOLAR_PLANNED,
+                              include_approved=INCLUDE_SOLAR_APPROVED)
+
+    print("\nKommune boundaries:")
+    kommuner = load_kommune_boundaries(KOMMUNE_CSV, KOMMUNE_SHP)
+
+    # --- Build topology ---
+    print("\n--- Creating buses ---")
+    buses = create_buses(stations, kommuner)
+
+    network, buses, all_lines, bus_registry = build_network(
+        buses, transmission, regional, hydro, solar
+    )
+
+    # --- Inspect ---
+    inspect_network(network)
+
+    # --- Export ---
+    print("\n--- Exporting ---")
+    export_network(network, buses)
+
+    print("\n" + "=" * 60)
+    print("NETWORK TOPOLOGY COMPLETE")
+    print("=" * 60)
+    print("\nNext steps:")
+    print("  1. Review the topology (isolated buses, sub-networks)")
+    print("  2. Decide on aggregation strategy")
+    print("  3. Add external grid connections for power exchange")
+    print("  4. Add loads from municipal consumption data")
+    print("  5. Define generation scenarios (nuclear, solar, etc.)")
+    print("  6. Run power flow / OPF")
+
+    return network, buses, all_lines, bus_registry
+
+
+if __name__ == "__main__":
+    network, buses, all_lines, bus_registry = main()
+    
+# ============================================================================
+# GEOGRAPHIC PLOTTING
+# ============================================================================
+
+def utm33_to_latlon(x, y):
+    """Convert EUREF89 UTM Zone 33N coordinates to WGS84 lat/lon."""
+    a = 6378137.0; f = 1/298.257223563; k0 = 0.9996
+    e = math.sqrt(2*f - f*f); e2 = e*e/(1-e*e)
+    lon0 = math.radians(15)
+    M = y / k0
+    mu = M / (a * (1 - e*e/4 - 3*e**4/64 - 5*e**6/256))
+    e1 = (1 - math.sqrt(1 - e*e)) / (1 + math.sqrt(1 - e*e))
+    p1 = (mu + (3*e1/2 - 27*e1**3/32)*math.sin(2*mu)
+           + (21*e1**2/16 - 55*e1**4/32)*math.sin(4*mu)
+           + (151*e1**3/96)*math.sin(6*mu))
+    N1 = a / math.sqrt(1 - e*e*math.sin(p1)**2)
+    T1 = math.tan(p1)**2; C1 = e2 * math.cos(p1)**2
+    R1 = a*(1-e*e) / (1 - e*e*math.sin(p1)**2)**1.5
+    D = (x - 500000) / (N1*k0)
+    lat = p1 - (N1*math.tan(p1)/R1) * (
+        D*D/2 - (5+3*T1+10*C1-4*C1*C1-9*e2)*D**4/24
+        + (61+90*T1+298*C1+45*T1*T1-252*e2-3*C1*C1)*D**6/720)
+    lon = lon0 + (D - (1+2*T1+C1)*D**3/6
+        + (5-2*C1+28*T1-3*C1*C1+8*e2+24*T1*T1)*D**5/120) / math.cos(p1)
+    return math.degrees(lat), math.degrees(lon)
+
+
+VOLTAGE_COLORS = {
+    420: '#D32F2F',   # Red
+    300: '#E65100',   # Orange
+    145: '#7B1FA2',   # Purple
+    132: '#1565C0',   # Blue
+    66:  '#2E7D32',   # Green
+}
+VOLTAGE_WIDTHS = {420: 2.5, 300: 2.0, 145: 1.5, 132: 1.2, 66: 0.8}
+
+legend_elements = [
+    mlines.Line2D([], [], color=VOLTAGE_COLORS[420], linewidth=2.5, label='420 kV'),
+    mlines.Line2D([], [], color=VOLTAGE_COLORS[300], linewidth=2.0, label='300 kV'),
+    mlines.Line2D([], [], color=VOLTAGE_COLORS[132], linewidth=1.2, label='132 kV'),
+    mlines.Line2D([], [], color=VOLTAGE_COLORS[66], linewidth=0.8, label='66 kV'),
+    mlines.Line2D([], [], marker='s', color='w', markerfacecolor='#212121',
+                  markersize=5, label='Transformer station'),
+    mlines.Line2D([], [], marker='o', color='w', markerfacecolor='#00ACC1',
+                  markeredgecolor='#006064', markersize=6, label='Hydro plant'),
+]
+
+# --- Convert stations to lat/lon ---
+station_pts = []
+for _, row in buses.iterrows():
+    if pd.notna(row.get('x_utm')) and pd.notna(row.get('y_utm')):
+        lat, lon = utm33_to_latlon(row['x_utm'], row['y_utm'])
+        station_pts.append({'name': row['name'], 'lat': lat, 'lon': lon})
+
+# --- Convert lines to lat/lon ---
+line_pts = []
+for _, row in all_lines.iterrows():
+    geom = row.get('geometry_points', [])
+    if geom and len(geom) > 1:
+        lls = [utm33_to_latlon(p[0], p[1]) for p in geom]
+        line_pts.append({
+            'name': row['name'], 'voltage': row['voltage_kv'],
+            'lats': [ll[0] for ll in lls], 'lons': [ll[1] for ll in lls],
+        })
+
+# --- Convert hydro to lat/lon ---
+hydro_csv = []
+with open(HYDRO_CSV, 'r', encoding='utf-8-sig') as f:
+    for row in csv.DictReader(f):
+        try:
+            mw = float(row.get('ytelse_MW', 0))
+        except ValueError:
+            mw = 0
+        if row.get('status', '') == 'Drift':
+            hydro_csv.append({'name': row.get('vannkrv', '').strip(), 'mw': mw})
+hydro_geoms = read_shp(HYDRO_SHP)
+hydro_pts = []
+for i, attrs in enumerate(hydro_csv):
+    if i < len(hydro_geoms) and hydro_geoms[i] is not None:
+        lat, lon = utm33_to_latlon(hydro_geoms[i]['x'], hydro_geoms[i]['y'])
+        hydro_pts.append({**attrs, 'lat': lat, 'lon': lon})
+
+# --- Convert kommune boundaries to lat/lon ---
+kommune_csv_raw = []
+with open(KOMMUNE_CSV, 'r', encoding='utf-8-sig') as f:
+    for row in csv.DictReader(f):
+        kommune_csv_raw.append({
+            'name': row.get('kommune', '').strip(),
+            'fylke_nr': row.get('fyNr', '').strip()
+        })
+kommune_geoms = read_shp(KOMMUNE_SHP)
+kommune_polys = []
+for i, attrs in enumerate(kommune_csv_raw):
+    if attrs['fylke_nr'] == '40' and i < len(kommune_geoms) and kommune_geoms[i] is not None:
+        lls = [utm33_to_latlon(p[0], p[1]) for p in kommune_geoms[i]['points']]
+        kommune_polys.append({
+            'name': attrs['name'],
+            'lats': [ll[0] for ll in lls],
+            'lons': [ll[1] for ll in lls],
+        })
+
+# ========================
+# PLOT 1: Full overview
+# ========================
+print("Plotting full network overview...")
+fig, ax = plt.subplots(1, 1, figsize=(14, 16))
+ax.set_facecolor('#FAFAFA')
+
+for km in kommune_polys:
+    ax.fill(km['lons'], km['lats'], color='#E8E8E8',
+            edgecolor='#B0B0B0', linewidth=0.5, zorder=1)
+    ax.text(np.mean(km['lons']), np.mean(km['lats']), km['name'],
+            fontsize=6, ha='center', va='center', color='#888888',
+            fontstyle='italic', zorder=2)
+
+for line in line_pts:
+    v = line['voltage']
+    ax.plot(line['lons'], line['lats'],
+            color=VOLTAGE_COLORS.get(v, '#999999'),
+            linewidth=VOLTAGE_WIDTHS.get(v, 1.0),
+            alpha=0.8, zorder=3, solid_capstyle='round')
+
+for p in hydro_pts:
+    size = max(3, min(50, p['mw'] * 0.12))
+    ax.scatter(p['lon'], p['lat'], s=size, c='#00ACC1',
+               edgecolors='#006064', linewidths=0.3, alpha=0.7, zorder=4)
+
+for p in hydro_pts:
+    if p['mw'] >= 50:
+        ax.annotate(p['name'] + "\n" + str(int(p['mw'])) + " MW",
+                    (p['lon'], p['lat']),
+                    fontsize=5.5, fontweight='bold', color='#006064',
+                    textcoords='offset points', xytext=(6, 4), zorder=6)
+
+for st in station_pts:
+    ax.plot(st['lon'], st['lat'], 's', color='#212121', markersize=4,
+            markeredgecolor='white', markeredgewidth=0.3, zorder=5)
+
+major_stations = [
+    'Rød', 'Porsgrunn', 'Bamble', 'Grenland', 'Tokke', 'Vinje',
+    'Songa', 'Kjela', 'Rjukan', 'Vemorktoppen', 'Flatin', 'Hauen',
+    'Nordagutu', 'Eidsborg', 'Mår', 'Hjartdøla', 'Einangsmoen', 'Drangedal',
+]
+for st in station_pts:
+    if st['name'] in major_stations:
+        ax.annotate(st['name'], (st['lon'], st['lat']),
+                    fontsize=6, fontweight='bold', color='#212121',
+                    textcoords='offset points', xytext=(5, -6),
+                    bbox=dict(boxstyle='round,pad=0.15', facecolor='white',
+                              edgecolor='none', alpha=0.8), zorder=7)
+
+ax.legend(handles=legend_elements, loc='lower left', fontsize=8,
+          framealpha=0.95, edgecolor='#CCCCCC', title='Voltage levels',
+          title_fontsize=9)
+ax.set_xlabel('Longitude', fontsize=10)
+ax.set_ylabel('Latitude', fontsize=10)
+ax.set_title('Telemark Power Grid — Network Topology\n'
+             '420/300 kV transmission + 132/66 kV regional grid',
+             fontsize=13, fontweight='bold', pad=12)
+ax.tick_params(labelsize=8)
+ax.set_aspect(1.8)
+plt.tight_layout()
+plt.savefig('telemark_grid_map.png', dpi=200, bbox_inches='tight',
+            facecolor='white')
+print("  Saved: telemark_grid_map.png")
+plt.show()
+
+# ========================
+# PLOT 2: Grenland zoom
+# ========================
+print("Plotting Grenland area zoom...")
+fig2, ax2 = plt.subplots(1, 1, figsize=(12, 10))
+ax2.set_facecolor('#FAFAFA')
+
+lat_min, lat_max = 59.0, 59.22
+lon_min, lon_max = 9.35, 9.80
+
+for km in kommune_polys:
+    ax2.fill(km['lons'], km['lats'], color='#E8E8E8',
+             edgecolor='#B0B0B0', linewidth=0.5, zorder=1)
+
+for line in line_pts:
+    v = line['voltage']
+    ax2.plot(line['lons'], line['lats'],
+             color=VOLTAGE_COLORS.get(v, '#999999'),
+             linewidth=VOLTAGE_WIDTHS.get(v, 1.0) * 1.5,
+             alpha=0.8, zorder=3, solid_capstyle='round')
+
+for p in hydro_pts:
+    if lat_min <= p['lat'] <= lat_max and lon_min <= p['lon'] <= lon_max:
+        size = max(8, min(80, p['mw'] * 0.3))
+        ax2.scatter(p['lon'], p['lat'], s=size, c='#00ACC1',
+                    edgecolors='#006064', linewidths=0.5, alpha=0.8, zorder=4)
+        if p['mw'] >= 5:
+            ax2.annotate(p['name'] + " (" + str(int(p['mw'])) + " MW)",
+                         (p['lon'], p['lat']), fontsize=6, color='#006064',
+                         textcoords='offset points', xytext=(5, 4), zorder=6)
+
+for st in station_pts:
+    if lat_min <= st['lat'] <= lat_max and lon_min <= st['lon'] <= lon_max:
+        ax2.plot(st['lon'], st['lat'], 's', color='#212121', markersize=6,
+                 markeredgecolor='white', markeredgewidth=0.4, zorder=5)
+        ax2.annotate(st['name'], (st['lon'], st['lat']),
+                     fontsize=6.5, fontweight='bold', color='#333333',
+                     textcoords='offset points', xytext=(5, -5),
+                     bbox=dict(boxstyle='round,pad=0.15', facecolor='white',
+                               edgecolor='#CCCCCC', alpha=0.85), zorder=7)
+
+ax2.set_xlim(lon_min, lon_max)
+ax2.set_ylim(lat_min, lat_max)
+ax2.set_xlabel('Longitude', fontsize=10)
+ax2.set_ylabel('Latitude', fontsize=10)
+ax2.set_title('Grenland Area — Detailed View\n'
+              'Porsgrunn / Skien / Bamble',
+              fontsize=13, fontweight='bold', pad=12)
+ax2.legend(handles=legend_elements, loc='upper right', fontsize=8,
+           framealpha=0.95, edgecolor='#CCCCCC')
+ax2.tick_params(labelsize=8)
+ax2.set_aspect(1.8)
+plt.tight_layout()
+plt.savefig('telemark_grid_grenland_zoom.png', dpi=200, bbox_inches='tight',
+            facecolor='white')
+print("  Saved: telemark_grid_grenland_zoom.png")
+plt.show()
+

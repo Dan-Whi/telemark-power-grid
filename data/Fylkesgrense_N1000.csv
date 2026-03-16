@@ -1,0 +1,7 @@
+geometry,Shape.STArea(),Shape.STLength(),OBJECTID,objType,fyNr,fylke,FTEMA,GlobalID,samiskForvaltningsområde,fylkenavn_samisk,Shape
+Geocortex.Gis.Geometries.Polygon,49873295527.5215,1136381.43009618,37,Fylke,46,Vestland,4002,,0,,
+Geocortex.Gis.Geometries.Polygon,16610119374.1152,712748.356311699,40,Fylke,11,Rogaland,4002,,0,,
+Geocortex.Gis.Geometries.Polygon,23039692572.9963,791226.650913893,41,Fylke,42,Agder,4002,,0,,
+Geocortex.Gis.Geometries.Polygon,14748757242.8647,781607.687579937,45,Fylke,33,Buskerud,4002,,0,,
+Geocortex.Gis.Geometries.Polygon,4051114466.87338,319508.830837138,46,Fylke,39,Vestfold,4002,,0,,
+Geocortex.Gis.Geometries.Polygon,16192863041.24,668574.258770103,50,Fylke,40,Telemark,4002,,0,,
