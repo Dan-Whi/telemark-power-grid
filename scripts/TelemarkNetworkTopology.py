@@ -7,20 +7,19 @@ Master Thesis Project
 PHASE 1: Build and inspect the network topology.
 - Buses from transformer stations
 - Lines from transmission (420/300 kV) and regional (132/66 kV) grids
-- Transformer links connecting voltage levels at multi-voltage stations
+- Transformers connecting voltage levels at multi-voltage stations
 - Hydro and solar generators (capacity only, no dispatch)
+- External grid connections / power exchange
 - NO loads, NO slack bus, NO power flow
 
 Once the topology is verified, further scripts will handle:
-- Load assignment from municipal consumption data
-- External grid connections / power exchange
-- Network aggregation (if desired)
-- Scenario analysis (nuclear, expanded solar, etc.)
+- Load assignment from municipal and regional consumption data
+- Scenario analysis (nuclear, expanded demand, etc.)
 - Power flow and OPF
 
 Coordinate system: EUREF89 UTM Zone 33 (EPSG:25833)
 
-Author: [Your Name]
+Author: Daniel James Whiting
 Date: 2026
 """
 
@@ -1069,7 +1068,8 @@ def main():
 
     # --- Export ---
     print("\n--- Exporting ---")
-    export_network(network, buses)
+    export_network(network, buses,
+                   output_dir=str(Path.home() / "Documents" / "MasterThesis" / "Telemark_Model" / "telemark_pypsa_export"))
 
     print("\n" + "=" * 60)
     print("NETWORK TOPOLOGY COMPLETE")

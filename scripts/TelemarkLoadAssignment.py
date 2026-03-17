@@ -1,0 +1,446 @@
+# -*- coding: utf-8 -*-
+"""
+Telemark Power Grid - Load Assignment
+======================================
+Master Thesis Project
+
+PHASE 2: Load the network topology, assign loads from municipal
+consumption data, and export the loaded network.
+
+Input:  telemark_pypsa_export/ (from TelemarkNetworkTopology.py)
+        data/consumption_norway.csv (hourly kWh per kommune per group)
+
+Output: telemark_loaded_network/ (PyPSA network with loads)
+
+Load distribution rules:
+  - Industry in Porsgrunn  -> Herøy_132 (Herøya industrial area)
+  - Industry in Bamble     -> split 50/50 RØNNINGEN + Brevik
+  - Households & business  -> distributed across remaining buses in kommune
+
+Author: Daniel James Whiting
+Date: 2026
+"""
+
+import pypsa
+import pandas as pd
+import numpy as np
+import os
+import warnings
+from pathlib import Path
+
+warnings.filterwarnings('ignore')
+
+# ============================================================================
+# CONFIGURATION
+# ============================================================================
+
+DATA_DIR = Path.home() / "Documents" / "MasterThesis" / "Telemark_Model" / "data"
+NETWORK_DIR = Path.home() / "Documents" / "MasterThesis" / "Telemark_Model" / "telemark_pypsa_export"
+OUTPUT_DIR = Path.home() / "Documents" / "MasterThesis" / "Telemark_Model" / "telemark_loaded_network"
+
+CONSUMPTION_FILE = DATA_DIR / "consumption_norway.csv"
+BUS_METADATA_FILE = NETWORK_DIR / "bus_metadata.csv"
+
+# Telemark kommune numbers
+TELEMARK_KOMMUNER = {
+    4001: 'Porsgrunn',
+    4003: 'Skien',
+    4005: 'Notodden',
+    4010: 'Siljan',
+    4012: 'Bamble',
+    4014: 'Kragerø',
+    4016: 'Drangedal',
+    4018: 'Nome',
+    4020: 'Midt-Telemark',
+    4022: 'Seljord',
+    4024: 'Hjartdal',
+    4026: 'Tinn',
+    4028: 'Kviteseid',
+    4030: 'Nissedal',
+    4032: 'Fyresdal',
+    4034: 'Tokke',
+    4036: 'Vinje',
+}
+
+# Year to extract
+YEAR = 2024
+
+# Consumption group mapping (as they appear in the CSV)
+GROUP_MAP = {
+    'Private': 'households',
+    'Business': 'business',
+    'Industry': 'industry',
+}
+
+# ============================================================================
+# SPECIAL BUS ASSIGNMENTS
+# ============================================================================
+# Industry loads that go to specific buses instead of being distributed
+INDUSTRY_BUS_OVERRIDES = {
+    4001: {  # Porsgrunn
+        'buses': ['Herøy_132'],
+        'shares': [1.0],
+    },
+    4012: {  # Bamble
+        'buses': ['RØNNINGEN_TRANSFORMATORSTASJON', 'Brevik'],
+        'shares': [0.5, 0.5],
+    },
+}
+
+# ============================================================================
+# STEP 1: LOAD AND FILTER CONSUMPTION DATA
+# ============================================================================
+
+def load_consumption_data():
+    """
+    Load the Norway consumption CSV, filter to Telemark and year 2024.
+    Returns a DataFrame with columns:
+        timestamp, kommune_nr, kommune, group, mw
+    """
+    print("=" * 60)
+    print("LOADING CONSUMPTION DATA")
+    print("=" * 60)
+
+    print("\nReading consumption file (this may take a moment)...")
+    # Read with optimized dtypes
+    df = pd.read_csv(
+        CONSUMPTION_FILE,
+        usecols=['START_TIME', 'MUNICIPALITY_NUMBER', 'MUNICIPALITY',
+                 'CONSUMPTION_GROUP', 'VOLUME_KWH'],
+        dtype={
+            'MUNICIPALITY_NUMBER': int,
+            'MUNICIPALITY': str,
+            'CONSUMPTION_GROUP': str,
+            'VOLUME_KWH': float,
+        },
+        parse_dates=['START_TIME'],
+    )
+    print(f"  Total rows loaded: {len(df):,}")
+
+    # Filter to Telemark kommuner
+    telemark_nrs = list(TELEMARK_KOMMUNER.keys())
+    df = df[df['MUNICIPALITY_NUMBER'].isin(telemark_nrs)].copy()
+    print(f"  After Telemark filter: {len(df):,} rows")
+
+    # Filter to year
+    df['START_TIME'] = pd.to_datetime(df['START_TIME'], utc=True)
+    df = df[df['START_TIME'].dt.year == YEAR].copy()
+    print(f"  After year {YEAR} filter: {len(df):,} rows")
+
+    # Rename and clean
+    df = df.rename(columns={
+        'START_TIME': 'timestamp',
+        'MUNICIPALITY_NUMBER': 'kommune_nr',
+        'MUNICIPALITY': 'kommune',
+        'CONSUMPTION_GROUP': 'group',
+        'VOLUME_KWH': 'kwh',
+    })
+
+    # Map group names
+    df['group'] = df['group'].map(GROUP_MAP)
+    if df['group'].isna().any():
+        unknown = df[df['group'].isna()]['group'].unique()
+        print(f"  WARNING: Unknown consumption groups: {unknown}")
+        df = df.dropna(subset=['group'])
+
+    # Convert kWh to MW (energy in 1 hour: kWh/1000 = MWh = MW for 1h)
+    df['mw'] = df['kwh'] / 1000.0
+
+    # Check timestamps
+    n_hours = df['timestamp'].nunique()
+    print(f"  Hours in dataset: {n_hours}")
+    print(f"  Period: {df['timestamp'].min()} to {df['timestamp'].max()}")
+
+    return df
+
+
+def verify_consumption_data(df):
+    """Print summary statistics for verification."""
+    print("\n" + "=" * 60)
+    print("CONSUMPTION DATA SUMMARY")
+    print("=" * 60)
+
+    # Annual totals per kommune
+    print("\n  Annual consumption by kommune (GWh):")
+    print(f"  {'Kommune':<20s} {'Households':>12s} {'Industry':>12s} {'Business':>12s} {'Total':>12s}")
+    print("  " + "-" * 68)
+
+    annual = df.groupby(['kommune_nr', 'kommune', 'group'])['mw'].sum().reset_index()
+    annual['gwh'] = annual['mw'] / 1000.0  # MWh -> GWh (sum of hourly MW = MWh)
+
+    pivot = annual.pivot_table(
+        index=['kommune_nr', 'kommune'],
+        columns='group',
+        values='gwh',
+        fill_value=0
+    )
+
+    total_all = 0
+    for (knr, kname), row in pivot.iterrows():
+        h = row.get('households', 0)
+        i = row.get('industry', 0)
+        b = row.get('business', 0)
+        total = h + i + b
+        total_all += total
+        print(f"  {kname:<20s} {h:12.1f} {i:12.1f} {b:12.1f} {total:12.1f}")
+
+    print("  " + "-" * 68)
+    print(f"  {'TOTAL':<20s} {pivot.get('households', pd.Series([0])).sum():12.1f} "
+          f"{pivot.get('industry', pd.Series([0])).sum():12.1f} "
+          f"{pivot.get('business', pd.Series([0])).sum():12.1f} "
+          f"{total_all:12.1f}")
+
+    # Peak demand
+    print("\n  Peak hourly demand (MW):")
+    hourly_total = df.groupby('timestamp')['mw'].sum()
+    print(f"    Peak:  {hourly_total.max():.1f} MW")
+    print(f"    Min:   {hourly_total.min():.1f} MW")
+    print(f"    Mean:  {hourly_total.mean():.1f} MW")
+
+    return pivot
+
+
+# ============================================================================
+# STEP 2: MAP LOADS TO BUSES
+# ============================================================================
+
+def load_bus_kommune_mapping():
+    """Load bus metadata to get kommune assignments."""
+    meta = pd.read_csv(BUS_METADATA_FILE)
+    # Only keep buses that have a kommune (not external buses)
+    meta = meta[meta['kommune'].notna()].copy()
+    print(f"\n  Bus-kommune mapping: {len(meta)} buses with kommune assignments")
+    return meta
+
+
+def create_load_assignment(df_consumption, bus_metadata, network):
+    """
+    Create the bus-level load time series.
+
+    Returns a dict of DataFrames:
+        {load_name: pd.Series of hourly MW values}
+    """
+    print("\n" + "=" * 60)
+    print("ASSIGNING LOADS TO BUSES")
+    print("=" * 60)
+
+    timestamps = sorted(df_consumption['timestamp'].unique())
+    timestamps = [pd.Timestamp(t).tz_localize(None) for t in timestamps]
+    n_hours = len(timestamps)
+    print(f"\n  Time series: {n_hours} hours")
+
+    # Get all network bus names
+    network_buses = set(network.buses.index)
+
+    # Build kommune -> bus mapping
+    # For each kommune, find which buses are in it
+    kommune_buses = {}
+    for knr, kname in TELEMARK_KOMMUNER.items():
+        matching = bus_metadata[bus_metadata['kommune'] == kname]
+        if len(matching) > 0:
+            # Get the actual PyPSA bus names (may include voltage suffixes)
+            bus_ids = matching['bus_id'].tolist()
+            # Find which ones exist in the network (some may be isolated)
+            valid_buses = []
+            for bid in bus_ids:
+                # Check exact match or voltage-suffixed versions
+                if bid in network_buses:
+                    valid_buses.append(bid)
+                else:
+                    # Check for voltage sub-buses
+                    suffixed = [b for b in network_buses if b.startswith(bid + '_')]
+                    # Prefer the lowest voltage (distribution-level)
+                    if suffixed:
+                        # Pick the lowest voltage sub-bus
+                        best = min(suffixed,
+                                   key=lambda b: network.buses.loc[b, 'v_nom'])
+                        valid_buses.append(best)
+
+            kommune_buses[knr] = valid_buses
+
+    # Report mapping
+    print("\n  Kommune -> bus mapping:")
+    for knr in sorted(kommune_buses.keys()):
+        kname = TELEMARK_KOMMUNER[knr]
+        buses = kommune_buses[knr]
+        print(f"    {kname:<20s} ({knr}): {len(buses)} buses -> "
+              f"{', '.join(buses[:5])}" +
+              (f" + {len(buses)-5} more" if len(buses) > 5 else ""))
+
+    # Create load time series
+    loads = {}  # load_name -> pd.Series(timestamp -> MW)
+
+    # Process each kommune and group
+    for knr, kname in TELEMARK_KOMMUNER.items():
+        buses = kommune_buses.get(knr, [])
+        if not buses:
+            print(f"    WARNING: No buses for {kname} ({knr}) — load not assigned!")
+            continue
+
+        for group in ['households', 'industry', 'business']:
+            # Get the hourly profile for this kommune + group
+            mask = ((df_consumption['kommune_nr'] == knr) &
+                    (df_consumption['group'] == group))
+            profile = df_consumption[mask].set_index('timestamp')['mw'].sort_index()
+
+            if len(profile) == 0:
+                continue
+
+            total_annual_gwh = profile.sum() / 1000
+            peak_mw = profile.max()
+
+            # Decide which buses get this load
+            if (group == 'industry' and knr in INDUSTRY_BUS_OVERRIDES):
+                # Special assignment for industrial loads
+                override = INDUSTRY_BUS_OVERRIDES[knr]
+                for bus, share in zip(override['buses'], override['shares']):
+                    if bus in network_buses:
+                        load_name = f"LOAD_{kname}_{group}_{bus}"
+                        loads[load_name] = {
+                            'bus': bus,
+                            'profile': profile * share,
+                        }
+                    else:
+                        # Try to find the bus with suffix
+                        candidates = [b for b in network_buses
+                                      if b.startswith(bus)]
+                        if candidates:
+                            bus_actual = candidates[0]
+                            load_name = f"LOAD_{kname}_{group}_{bus_actual}"
+                            loads[load_name] = {
+                                'bus': bus_actual,
+                                'profile': profile * share,
+                            }
+                        else:
+                            print(f"    WARNING: Override bus '{bus}' not found!")
+            else:
+                # Distribute evenly across all buses in the kommune
+                n_buses = len(buses)
+                share = 1.0 / n_buses
+                for bus in buses:
+                    load_name = f"LOAD_{kname}_{group}_{bus}"
+                    loads[load_name] = {
+                        'bus': bus,
+                        'profile': profile * share,
+                    }
+
+    # Summary
+    print(f"\n  Total loads created: {len(loads)}")
+    total_peak = sum(l['profile'].max() for l in loads.values())
+    total_annual = sum(l['profile'].sum() / 1000 for l in loads.values())
+    print(f"  Combined peak:  {total_peak:.1f} MW")
+    print(f"  Combined annual: {total_annual:.1f} GWh")
+
+    return loads, timestamps
+
+
+# ============================================================================
+# STEP 3: ADD LOADS TO NETWORK
+# ============================================================================
+
+def add_loads_to_network(network, loads, timestamps):
+    """Add all load time series to the PyPSA network."""
+    print("\n" + "=" * 60)
+    print("ADDING LOADS TO NETWORK")
+    print("=" * 60)
+
+    # Update network snapshots to cover the full year
+    network.set_snapshots(pd.DatetimeIndex(timestamps).tz_localize(None))
+    print(f"\n  Snapshots set: {len(timestamps)} hours")
+    print(f"  From: {timestamps[0]}")
+    print(f"  To:   {timestamps[-1]}")
+
+    # Add each load
+    for load_name, load_data in loads.items():
+        bus = load_data['bus']
+        profile = load_data['profile']
+
+        # Reindex profile to match snapshots
+        profile = profile.reindex(timestamps, fill_value=0)
+
+        network.add("Load",
+                     load_name,
+                     bus=bus,
+                     p_set=profile.values[0])  # static component
+
+    # Now set the time-varying load profiles
+    # Build the p_set DataFrame for all loads
+    p_set = pd.DataFrame(index=timestamps)
+    for load_name, load_data in loads.items():
+        profile = load_data['profile'].reindex(timestamps, fill_value=0)
+        p_set[load_name] = profile.values
+
+    network.loads_t.p_set = p_set
+    print(f"  Added {len(loads)} loads with hourly profiles")
+
+    # Summary by kommune
+    print("\n  Load summary by bus (peak MW):")
+    bus_peaks = {}
+    for load_name, load_data in loads.items():
+        bus = load_data['bus']
+        peak = load_data['profile'].max()
+        bus_peaks[bus] = bus_peaks.get(bus, 0) + peak
+
+    for bus in sorted(bus_peaks, key=bus_peaks.get, reverse=True)[:15]:
+        print(f"    {bus:<35s} {bus_peaks[bus]:8.1f} MW peak")
+
+    return network
+
+
+# ============================================================================
+# EXPORT
+# ============================================================================
+
+def export_loaded_network(network, output_dir=OUTPUT_DIR):
+    """Export the network with loads."""
+    os.makedirs(output_dir, exist_ok=True)
+    network.export_to_csv_folder(output_dir)
+    print(f"\n  Loaded network exported to {output_dir}/")
+
+
+# ============================================================================
+# MAIN
+# ============================================================================
+
+def main():
+    print("=" * 60)
+    print("TELEMARK POWER GRID - LOAD ASSIGNMENT")
+    print("=" * 60)
+
+    # --- Load the network ---
+    print("\nLoading network topology...")
+    network = pypsa.Network()
+    network.import_from_csv_folder(NETWORK_DIR)
+    print(f"  Loaded: {len(network.buses)} buses, {len(network.lines)} lines, "
+          f"{len(network.generators)} generators")
+
+    # --- Load consumption data ---
+    df = load_consumption_data()
+    pivot = verify_consumption_data(df)
+
+    # --- Load bus metadata ---
+    print("\n--- Bus-kommune mapping ---")
+    bus_meta = load_bus_kommune_mapping()
+
+    # --- Create load assignments ---
+    loads, timestamps = create_load_assignment(df, bus_meta, network)
+
+    # --- Add to network ---
+    network = add_loads_to_network(network, loads, timestamps)
+
+    # --- Export base case ---
+    print("\n--- Exporting base case ---")
+    export_loaded_network(network)
+
+    print("\n" + "=" * 60)
+    print("BASE CASE LOAD ASSIGNMENT COMPLETE")
+    print("=" * 60)
+    print(f"\n  Network: {len(network.buses)} buses, {len(network.loads)} loads")
+    print(f"  Snapshots: {len(network.snapshots)} hours")
+    print(f"  Total annual demand: {pivot.sum().sum():.1f} GWh")
+
+    return network, df, loads, timestamps
+
+
+if __name__ == "__main__":
+    network, consumption_df, loads, timestamps = main()
