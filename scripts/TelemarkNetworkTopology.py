@@ -845,6 +845,15 @@ def build_network(buses_df, transmission_lines, regional_lines,
                      r=0.001, x=0.01, s_nom=280,
                      length=0.1)
         print("  Added manual cable: Opdalen - Sørtveit (underground)")
+    
+    # Roligheten (Knardalstrand) to Herøya — 145 kV industrial supply cables
+    # Three parallel underground cables, not in overhead line data
+    if 'Roligheten_145' in network.buses.index and 'Herøy_132' in network.buses.index:
+        network.add("Line", "Herøya_Knardalstrand_cable",
+                     bus0="Roligheten_145", bus1="Herøy_132",
+                     r=0.002, x=0.02, s_nom=300,
+                     length=2.0)
+        print("  Added manual cable: Roligheten 145kV - Herøy (underground)")
 
     # ------------------------------------------------------------------
     # 7. Add hydro generators
