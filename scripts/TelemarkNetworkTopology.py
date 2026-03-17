@@ -672,15 +672,15 @@ def add_external_grid_connections(network, bus_registry):
     for bus in ext_buses:
         v_nom = network.buses.loc[bus, 'v_nom']
         
-        # Scale capacity by voltage level — higher voltage = bigger connection
+        # Capacity matches the line thermal limit (line is the bottleneck)
         if v_nom >= 400:
-            p_nom = 2000  # MW — major transmission interconnection
+            p_nom = 1500  # MW — matches 420 kV line s_nom
         elif v_nom >= 200:
-            p_nom = 1000  # MW — transmission connection
+            p_nom = 1000  # MW — matches 300 kV line s_nom
         elif v_nom >= 100:
-            p_nom = 500   # MW — regional connection
+            p_nom = 280   # MW — matches 132 kV line s_nom
         else:
-            p_nom = 200   # MW — sub-regional connection
+            p_nom = 100   # MW — matches 66 kV line s_nom
         
         gen_name = f"GRID_{bus}"
         network.add("Generator",
