@@ -537,6 +537,167 @@ def identify_transformer_buses(buses_df):
     return trafo_list
 
 
+# ============================================================================
+# LINE SEGMENT MERGING
+# ============================================================================
+# Add this function BEFORE build_network() in your script.
+# Then call it from build_network() right after loading lines.
+
+def merge_line_segments(lines_df):
+    """
+    Merge multi-segment lines (e.g., "Bolvik-Tørdal 1 del 1" + "del 4" + "del 5")
+    into single lines.
+
+    Strategy:
+    - Group segments by base name (strip "del N" suffix)
+    - Parallel circuits (e.g., "Myrene - Meen 1" vs "Myrene - Meen 2") stay separate
+    - For multi-segment groups, use the two farthest-apart endpoints as the
+      merged line's start/end
+    - Sum the lengths, concatenate geometry
+    - Single segments pass through unchanged
+
+    Returns a new DataFrame with merged lines.
+    """
+    from collections import defaultdict
+
+    def get_group_key(name):
+        """Group key that keeps circuit numbers but strips 'del N'."""
+        if not name:
+            return None  # empty names don't merge
+        return re.sub(r'\s+del\s+\d+$', '', name)
+
+    def utm_dist(p1, p2):
+        return math.sqrt((p1[0]-p2[0])**2 + (p1[1]-p2[1])**2)
+
+    # Group by base name
+    groups = defaultdict(list)
+    for idx, row in lines_df.iterrows():
+        key = get_group_key(row['name'])
+        if key is None:
+            key = f"_unnamed_{idx}"  # each unnamed segment stays separate
+        groups[key].append(idx)
+
+    merged_rows = []
+    total_original = len(lines_df)
+    total_merged_multi = 0
+
+    for key, indices in groups.items():
+        segs = lines_df.loc[indices]
+
+        if len(indices) == 1:
+            # Single segment — pass through unchanged
+            merged_rows.append(lines_df.loc[indices[0]].to_dict())
+            continue
+
+        # Multi-segment group — merge
+        total_merged_multi += len(indices)
+
+        # Use first segment's metadata as base
+        base = lines_df.loc[indices[0]].to_dict()
+
+        # Clean name: remove "del N"
+        clean_name = re.sub(r'\s+del\s+\d+$', '', base['name'])
+        base['name'] = clean_name
+
+        # Sum lengths
+        base['length_m'] = segs['length_m'].sum()
+
+        # Max voltage (should all be the same, but just in case)
+        base['voltage_kv'] = segs['voltage_kv'].max()
+
+        # Concatenate geometry
+        all_pts = []
+        for i in indices:
+            pts = lines_df.loc[i, 'geometry_points']
+            if pts:
+                all_pts.extend(pts)
+        base['geometry_points'] = all_pts
+
+        # Find the two farthest-apart endpoints across all segments
+        endpoints = []
+        for i in indices:
+            row = lines_df.loc[i]
+            if row['start_x'] is not None:
+                endpoints.append((row['start_x'], row['start_y'], i, 'start'))
+            if row['end_x'] is not None:
+                endpoints.append((row['end_x'], row['end_y'], i, 'end'))
+
+        if len(endpoints) >= 2:
+            best_dist = 0
+            best_pair = (endpoints[0], endpoints[-1])
+            for i in range(len(endpoints)):
+                for j in range(i+1, len(endpoints)):
+                    d = utm_dist(endpoints[i][:2], endpoints[j][:2])
+                    if d > best_dist:
+                        best_dist = d
+                        best_pair = (endpoints[i], endpoints[j])
+
+            base['start_x'] = best_pair[0][0]
+            base['start_y'] = best_pair[0][1]
+            base['end_x'] = best_pair[1][0]
+            base['end_y'] = best_pair[1][1]
+
+        merged_rows.append(base)
+
+    result = pd.DataFrame(merged_rows)
+
+    n_groups = len(groups)
+    n_multi = sum(1 for v in groups.values() if len(v) > 1)
+    n_single = n_groups - n_multi
+    print(f"  Merged {total_original} segments -> {len(result)} lines")
+    print(f"    {n_single} single-segment lines (unchanged)")
+    print(f"    {n_multi} multi-segment groups merged "
+          f"({total_merged_multi} segments)")
+
+    return result.reset_index(drop=True)
+
+
+def add_external_grid_connections(network, bus_registry):
+    """
+    Add external grid connections at all boundary buses.
+    These represent power exchange with the rest of Norway.
+    
+    Each external bus gets a generator that can both import (positive)
+    and export (negative) power, modelling the external grid as an
+    infinite bus behind an impedance (the existing line to the border).
+    """
+    print("\nAdding external grid connections...")
+    
+    ext_buses = [b for b in network.buses.index if b.startswith('EXT_')]
+    
+    if not ext_buses:
+        print("  No external buses found!")
+        return
+    
+    for bus in ext_buses:
+        v_nom = network.buses.loc[bus, 'v_nom']
+        
+        # Scale capacity by voltage level — higher voltage = bigger connection
+        if v_nom >= 400:
+            p_nom = 2000  # MW — major transmission interconnection
+        elif v_nom >= 200:
+            p_nom = 1000  # MW — transmission connection
+        elif v_nom >= 100:
+            p_nom = 500   # MW — regional connection
+        else:
+            p_nom = 200   # MW — sub-regional connection
+        
+        gen_name = f"GRID_{bus}"
+        network.add("Generator",
+                     gen_name,
+                     bus=bus,
+                     p_nom=p_nom,
+                     p_min_pu=-1,  # allows export (negative generation)
+                     carrier="external_grid",
+                     marginal_cost=50)  # higher cost than hydro, so local gen used first
+    
+    print(f"  {len(ext_buses)} external grid connections added")
+    
+    # Summary by voltage level
+    for v in sorted(network.buses.loc[ext_buses, 'v_nom'].unique(), reverse=True):
+        v_buses = [b for b in ext_buses if network.buses.loc[b, 'v_nom'] == v]
+        print(f"    {int(v):>4d} kV: {len(v_buses)} connections")
+
 def build_network(buses_df, transmission_lines, regional_lines,
                   hydro_df, solar_df):
     """
@@ -552,11 +713,14 @@ def build_network(buses_df, transmission_lines, regional_lines,
     print("=" * 60)
 
     # ------------------------------------------------------------------
-    # 1. Combine all lines
+    # 1. Combine and merge multi-segment lines
     # ------------------------------------------------------------------
     all_lines = pd.concat([transmission_lines, regional_lines],
                           ignore_index=True)
     print(f"\nTotal line segments: {len(all_lines)}")
+
+    print("\nMerging multi-segment lines...")
+    all_lines = merge_line_segments(all_lines)
 
     # ------------------------------------------------------------------
     # 2. Match line endpoints to buses
@@ -674,6 +838,13 @@ def build_network(buses_df, transmission_lines, regional_lines,
         line_count += 1
 
     print(f"  {line_count} lines added ({skipped} skipped)")
+    
+    if 'Opdalen' in network.buses.index and 'Sørtveit_132' in network.buses.index:
+        network.add("Line", "Opdalen_Sørtveit_cable",
+                     bus0="Opdalen", bus1="Sørtveit_132",
+                     r=0.001, x=0.01, s_nom=280,
+                     length=0.1)
+        print("  Added manual cable: Opdalen - Sørtveit (underground)")
 
     # ------------------------------------------------------------------
     # 7. Add hydro generators
@@ -726,6 +897,11 @@ def build_network(buses_df, transmission_lines, regional_lines,
                          carrier="solar")
 
         print(f"  {solar_df['capacity_mw'].sum():.0f} MW solar")
+    
+    # ------------------------------------------------------------------
+    # 9. Add external grid connections
+    # ------------------------------------------------------------------
+    add_external_grid_connections(network, bus_registry)
 
     return network, buses_df, all_lines, bus_registry
 
@@ -1127,4 +1303,6 @@ plt.savefig('telemark_grid_grenland_zoom.png', dpi=200, bbox_inches='tight',
             facecolor='white')
 print("  Saved: telemark_grid_grenland_zoom.png")
 plt.show()
+
+
 
