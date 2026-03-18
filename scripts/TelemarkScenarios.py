@@ -1,8 +1,321 @@
-#!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-Created on Tue Mar 17 14:26:30 2026
+Telemark Power Grid - Scenario Definitions
+===========================================
+Master Thesis Project
 
-@author: danwhi
+PHASE 3: Load the base case network (with loads) and create
+scenario variants for analysis.
+
+Scenarios:
+  1. Base case      — Current 2024 demand, existing generation
+  2. Increased demand — Scaled industry + Google datacenter
+  3. Co-located SMRs — Increased demand + 2x 300MW SMRs
+  4. Large nuclear   — Increased demand + 1x 1000MW plant
+
+Input:  telemark_loaded_network/ (from TelemarkLoadAssignment.py)
+Output: Scenario network objects (passed to analysis script)
+
+Author: [Your Name]
+Date: 2026
 """
+
+import pypsa
+import pandas as pd
+import numpy as np
+import os
+import copy
+import warnings
+from pathlib import Path
+
+warnings.filterwarnings('ignore')
+
+# ============================================================================
+# CONFIGURATION
+# ============================================================================
+
+BASE_DIR = Path.home() / "Documents" / "MasterThesis" / "Telemark_Model"
+LOADED_NETWORK_DIR = BASE_DIR / "telemark_loaded_network"
+
+# --- Demand scaling ---
+# Increase = (future - current) / current
+# Multiplier = 1 + increase
+PORSGRUNN_INDUSTRY_MULTIPLIER = 4.12   # 312% increase
+BAMBLE_INDUSTRY_MULTIPLIER = 2.16      # 116% increase
+
+# --- Google datacenter ---
+DATACENTER_BUS = 'Rød_132'
+DATACENTER_FULL_CAPACITY_MW = 840.0
+DATACENTER_CAPACITY_FACTOR = 0.80      # 80% of full capacity
+DATACENTER_MW = DATACENTER_FULL_CAPACITY_MW * DATACENTER_CAPACITY_FACTOR  # 672 MW
+
+# --- SMR (Small Modular Reactor) ---
+SMR_CAPACITY_MW = 300.0
+SMR_HEROYA_BUS = 'Herøy_132'           # Co-located with Porsgrunn industry
+SMR_DATACENTER_BUS = 'Rød_132'         # Co-located with datacenter
+
+# --- Large conventional nuclear ---
+LARGE_NUCLEAR_MW = 1000.0
+LARGE_NUCLEAR_BUS = 'Grenland_420'     # Highest capacity station in Grenland
+
+
+# ============================================================================
+# LOAD BASE NETWORK
+# ============================================================================
+
+def load_base_network():
+    """Load the base case network with loads."""
+    print("Loading base case network...")
+    network = pypsa.Network()
+    network.import_from_csv_folder(str(LOADED_NETWORK_DIR))
+    print(f"  Buses: {len(network.buses)}, Lines: {len(network.lines)}, "
+          f"Generators: {len(network.generators)}, Loads: {len(network.loads)}")
+    print(f"  Snapshots: {len(network.snapshots)}")
+    return network
+
+
+# ============================================================================
+# SCENARIO 1: BASE CASE
+# ============================================================================
+
+def create_base_scenario(network):
+    """
+    Base case — no changes, just return the network as-is.
+    Current 2024 demand with existing hydro + solar generation.
+    """
+    print("\n" + "=" * 60)
+    print("SCENARIO 1: BASE CASE")
+    print("=" * 60)
+
+    n = network.copy()
+
+    total_load = n.loads_t.p_set.sum(axis=1)
+    total_gen = n.generators['p_nom'].sum()
+
+    print(f"  Total generation capacity: {total_gen:.0f} MW")
+    print(f"  Peak demand: {total_load.max():.1f} MW")
+    print(f"  Annual demand: {total_load.sum() / 1000:.1f} GWh")
+    print(f"  No modifications")
+
+    return n
+
+
+# ============================================================================
+# SCENARIO 2: INCREASED DEMAND
+# ============================================================================
+
+def create_increased_demand_scenario(network):
+    """
+    Increased demand scenario:
+      - Porsgrunn industry scaled by 4.12x
+      - Bamble industry scaled by 2.16x
+      - Google datacenter at Rød (672 MW constant)
+    """
+    print("\n" + "=" * 60)
+    print("SCENARIO 2: INCREASED DEMAND")
+    print("=" * 60)
+
+    n = network.copy()
+    p_set = n.loads_t.p_set.copy()
+
+    # --- Scale Porsgrunn industry ---
+    porsgrunn_industry_loads = [
+        col for col in p_set.columns
+        if '_Porsgrunn_' in col and '_industry_' in col
+    ]
+    if porsgrunn_industry_loads:
+        old_peak = p_set[porsgrunn_industry_loads].sum(axis=1).max()
+        p_set[porsgrunn_industry_loads] *= PORSGRUNN_INDUSTRY_MULTIPLIER
+        new_peak = p_set[porsgrunn_industry_loads].sum(axis=1).max()
+        print(f"  Porsgrunn industry: {old_peak:.1f} -> {new_peak:.1f} MW peak "
+              f"(x{PORSGRUNN_INDUSTRY_MULTIPLIER})")
+    else:
+        print("  WARNING: No Porsgrunn industry loads found!")
+
+    # --- Scale Bamble industry ---
+    bamble_industry_loads = [
+        col for col in p_set.columns
+        if '_Bamble_' in col and '_industry_' in col
+    ]
+    if bamble_industry_loads:
+        old_peak = p_set[bamble_industry_loads].sum(axis=1).max()
+        p_set[bamble_industry_loads] *= BAMBLE_INDUSTRY_MULTIPLIER
+        new_peak = p_set[bamble_industry_loads].sum(axis=1).max()
+        print(f"  Bamble industry: {old_peak:.1f} -> {new_peak:.1f} MW peak "
+              f"(x{BAMBLE_INDUSTRY_MULTIPLIER})")
+    else:
+        print("  WARNING: No Bamble industry loads found!")
+
+    # --- Add Google datacenter ---
+    dc_name = "LOAD_Datacenter_Google"
+    dc_profile = np.full(len(n.snapshots), DATACENTER_MW)
+
+    n.add("Load", dc_name, bus=DATACENTER_BUS, p_set=DATACENTER_MW)
+    p_set[dc_name] = dc_profile
+    print(f"  Datacenter at {DATACENTER_BUS}: {DATACENTER_MW:.0f} MW constant "
+          f"(80% of {DATACENTER_FULL_CAPACITY_MW:.0f} MW)")
+
+    # Apply updated load profiles
+    n.loads_t.p_set = p_set
+
+    # Summary
+    total_load = p_set.sum(axis=1)
+    print(f"\n  Total peak demand: {total_load.max():.1f} MW")
+    print(f"  Total annual demand: {total_load.sum() / 1000:.1f} GWh")
+
+    return n
+
+
+# ============================================================================
+# SCENARIO 3: CO-LOCATED SMRs
+# ============================================================================
+
+def create_smr_scenario(network):
+    """
+    Co-located SMRs scenario:
+      - Same increased demand as Scenario 2
+      - 300 MW SMR at Herøya (co-located with Porsgrunn industry)
+      - 300 MW SMR at Rød (co-located with Google datacenter)
+    """
+    print("\n" + "=" * 60)
+    print("SCENARIO 3: CO-LOCATED SMRs")
+    print("=" * 60)
+
+    # Start from the increased demand scenario
+    n = create_increased_demand_scenario(network)
+    print()  # spacing after demand output
+
+    # --- SMR at Herøya ---
+    n.add("Generator",
+          "NUCLEAR_SMR_Herøya",
+          bus=SMR_HEROYA_BUS,
+          p_nom=SMR_CAPACITY_MW,
+          carrier="nuclear",
+          marginal_cost=10)  # Low marginal cost, dispatches after hydro
+    print(f"  SMR at {SMR_HEROYA_BUS}: {SMR_CAPACITY_MW:.0f} MW")
+
+    # --- SMR at datacenter ---
+    n.add("Generator",
+          "NUCLEAR_SMR_Datacenter",
+          bus=SMR_DATACENTER_BUS,
+          p_nom=SMR_CAPACITY_MW,
+          carrier="nuclear",
+          marginal_cost=10)
+    print(f"  SMR at {SMR_DATACENTER_BUS}: {SMR_CAPACITY_MW:.0f} MW")
+
+    total_nuclear = SMR_CAPACITY_MW * 2
+    print(f"\n  Total nuclear capacity: {total_nuclear:.0f} MW")
+    print(f"  Total generation capacity: {n.generators['p_nom'].sum():.0f} MW")
+
+    return n
+
+
+# ============================================================================
+# SCENARIO 4: LARGE NUCLEAR PLANT
+# ============================================================================
+
+def create_large_nuclear_scenario(network):
+    """
+    Large nuclear scenario:
+      - Same increased demand as Scenario 2
+      - 1000 MW conventional nuclear at Grenland_420
+    """
+    print("\n" + "=" * 60)
+    print("SCENARIO 4: LARGE NUCLEAR PLANT")
+    print("=" * 60)
+
+    # Start from the increased demand scenario
+    n = create_increased_demand_scenario(network)
+    print()  # spacing after demand output
+
+    # --- Large nuclear plant ---
+    n.add("Generator",
+          "NUCLEAR_Large_Grenland",
+          bus=LARGE_NUCLEAR_BUS,
+          p_nom=LARGE_NUCLEAR_MW,
+          carrier="nuclear",
+          marginal_cost=10)
+    print(f"  Nuclear plant at {LARGE_NUCLEAR_BUS}: {LARGE_NUCLEAR_MW:.0f} MW")
+    print(f"  Total generation capacity: {n.generators['p_nom'].sum():.0f} MW")
+
+    return n
+
+
+# ============================================================================
+# SUMMARY COMPARISON
+# ============================================================================
+
+def compare_scenarios(scenarios):
+    """Print a comparison table of all scenarios."""
+    print("\n" + "=" * 60)
+    print("SCENARIO COMPARISON")
+    print("=" * 60)
+
+    print(f"\n  {'Scenario':<25s} {'Peak MW':>10s} {'Annual GWh':>12s} "
+          f"{'Gen Cap MW':>12s} {'Nuclear MW':>12s}")
+    print("  " + "-" * 71)
+
+    for name, n in scenarios.items():
+        total_load = n.loads_t.p_set.sum(axis=1)
+        peak = total_load.max()
+        annual = total_load.sum() / 1000
+        gen_cap = n.generators['p_nom'].sum()
+        nuclear = n.generators[
+            n.generators['carrier'] == 'nuclear']['p_nom'].sum()
+
+        print(f"  {name:<25s} {peak:10.1f} {annual:12.1f} "
+              f"{gen_cap:12.0f} {nuclear:12.0f}")
+
+    print()
+
+
+# ============================================================================
+# EXPORT SCENARIOS
+# ============================================================================
+
+def export_scenario(network, name, base_dir=BASE_DIR):
+    """Export a scenario network to its own folder."""
+    output_dir = base_dir / "scenarios" / name
+    os.makedirs(output_dir, exist_ok=True)
+    network.export_to_csv_folder(str(output_dir))
+    print(f"  Exported '{name}' to {output_dir}/")
+
+
+# ============================================================================
+# MAIN
+# ============================================================================
+
+def main():
+    print("=" * 60)
+    print("TELEMARK POWER GRID - SCENARIO DEFINITIONS")
+    print("=" * 60)
+
+    # Load base network
+    base_network = load_base_network()
+
+    # Create all scenarios
+    scenarios = {}
+
+    scenarios['1_base'] = create_base_scenario(base_network)
+    scenarios['2_increased_demand'] = create_increased_demand_scenario(base_network)
+    scenarios['3_colocated_smr'] = create_smr_scenario(base_network)
+    scenarios['4_large_nuclear'] = create_large_nuclear_scenario(base_network)
+
+    # Compare
+    compare_scenarios(scenarios)
+
+    # Export
+    print("--- Exporting scenarios ---")
+    for name, n in scenarios.items():
+        export_scenario(n, name)
+
+    print("\n" + "=" * 60)
+    print("ALL SCENARIOS CREATED")
+    print("=" * 60)
+
+    return scenarios
+
+
+if __name__ == "__main__":
+    scenarios = main()
 

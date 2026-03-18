@@ -353,9 +353,8 @@ def add_loads_to_network(network, loads, timestamps):
     # Add each load
     for load_name, load_data in loads.items():
         bus = load_data['bus']
-        profile = load_data['profile']
-
-        # Reindex profile to match snapshots
+        profile = load_data['profile'].copy()
+        profile.index = profile.index.tz_localize(None)
         profile = profile.reindex(timestamps, fill_value=0)
 
         network.add("Load",
@@ -367,7 +366,9 @@ def add_loads_to_network(network, loads, timestamps):
     # Build the p_set DataFrame for all loads
     p_set = pd.DataFrame(index=timestamps)
     for load_name, load_data in loads.items():
-        profile = load_data['profile'].reindex(timestamps, fill_value=0)
+        profile = load_data['profile'].copy()
+        profile.index = profile.index.tz_localize(None)
+        profile = profile.reindex(timestamps, fill_value=0)
         p_set[load_name] = profile.values
 
     network.loads_t.p_set = p_set
@@ -392,10 +393,18 @@ def add_loads_to_network(network, loads, timestamps):
 # ============================================================================
 
 def export_loaded_network(network, output_dir=OUTPUT_DIR):
-    """Export the network with loads."""
+    """Export the network with loads including time series."""
     os.makedirs(output_dir, exist_ok=True)
-    network.export_to_csv_folder(output_dir)
-    print(f"\n  Loaded network exported to {output_dir}/")
+    network.export_to_csv_folder(str(output_dir))
+    
+    # Also export the time-varying load profiles
+    if not network.loads_t.p_set.empty:
+        network.loads_t.p_set.to_csv(
+            os.path.join(str(output_dir), "loads-p_set.csv"))
+        print(f"  Load profiles exported ({len(network.loads_t.p_set)} hours x "
+              f"{len(network.loads_t.p_set.columns)} loads)")
+    
+    print(f"  Loaded network exported to {output_dir}/")
 
 
 # ============================================================================

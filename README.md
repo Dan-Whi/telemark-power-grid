@@ -107,4 +107,4 @@ mamba install pypsa pandas numpy matplotlib
 
 ## Author
 
-Daniel Jamea Whiting — Master's Thesis, University of South-Eastern Norway, 2026
+Daniel James Whiting — Master's Thesis, University of South-Eastern Norway, 2026
