@@ -1,9 +1,7 @@
 name,bus0,bus1,p_nom,p_min_pu
 TR_T_66_HAUGHOLT_132_66,T_66_HAUGHOLT_132,T_66_HAUGHOLT_66,200.0,-1.0
 TR_LIO_300_66,LIO_300,LIO_66,200.0,-1.0
-TR_Songa_420_300,Songa_420,Songa_300,600.0,-1.0
 TR_Vemorktoppen_420_300,Vemorktoppen_420,Vemorktoppen_300,600.0,-1.0
-TR_Vemorktoppen_300_132,Vemorktoppen_300,Vemorktoppen_132,400.0,-1.0
 TR_Rjukan_420_132,Rjukan_420,Rjukan_132,400.0,-1.0
 TR_Rød_420_300,Rød_420,Rød_300,600.0,-1.0
 TR_Rød_300_132,Rød_300,Rød_132,400.0,-1.0

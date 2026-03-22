@@ -30,9 +30,9 @@ from pathlib import Path
 
 warnings.filterwarnings('ignore')
 
-# ============================================================================
+# 
 # CONFIGURATION
-# ============================================================================
+# 
 
 DATA_DIR = Path.home() / "Documents" / "MasterThesis" / "Telemark_Model" / "data"
 NETWORK_DIR = Path.home() / "Documents" / "MasterThesis" / "Telemark_Model" / "telemark_pypsa_export"
@@ -72,9 +72,10 @@ GROUP_MAP = {
     'Industry': 'industry',
 }
 
-# ============================================================================
+# 
 # SPECIAL BUS ASSIGNMENTS
-# ============================================================================
+# 
+
 # Industry loads that go to specific buses instead of being distributed
 INDUSTRY_BUS_OVERRIDES = {
     4001: {  # Porsgrunn

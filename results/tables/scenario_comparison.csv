@@ -1,0 +1,5 @@
+Scenario,Peak demand (MW),Annual demand (GWh),Hydro generation (GWh),Nuclear generation (GWh),Import (GWh),Export (GWh),Import share (%),Lines overloaded,Lines stressed (>80%),Max line loading (%)
+Base case,892.8306883969689,5158.755423404342,0.0,0.0,0,0,0,0,0,0
+Increased demand,2409.0215615424263,17500.250529930425,0.0,0.0,0,0,0,0,0,0
+Co-located SMRs,2409.0215615424263,17500.250529930425,0.0,0.0,0,0,0,0,0,0
+Large nuclear,2409.0215615424263,17500.250529930425,0.0,0.0,0,0,0,0,0,0

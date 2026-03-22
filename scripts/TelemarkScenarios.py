@@ -16,7 +16,7 @@ Scenarios:
 Input:  telemark_loaded_network/ (from TelemarkLoadAssignment.py)
 Output: Scenario network objects (passed to analysis script)
 
-Author: [Your Name]
+Author: Daniel James Whiting
 Date: 2026
 """
 
@@ -30,38 +30,38 @@ from pathlib import Path
 
 warnings.filterwarnings('ignore')
 
-# ============================================================================
+# 
 # CONFIGURATION
-# ============================================================================
+# 
 
 BASE_DIR = Path.home() / "Documents" / "MasterThesis" / "Telemark_Model"
 LOADED_NETWORK_DIR = BASE_DIR / "telemark_loaded_network"
 
-# --- Demand scaling ---
+# - Demand scaling
 # Increase = (future - current) / current
 # Multiplier = 1 + increase
 PORSGRUNN_INDUSTRY_MULTIPLIER = 4.12   # 312% increase
 BAMBLE_INDUSTRY_MULTIPLIER = 2.16      # 116% increase
 
-# --- Google datacenter ---
+# - Google datacenter
 DATACENTER_BUS = 'Rød_132'
 DATACENTER_FULL_CAPACITY_MW = 840.0
 DATACENTER_CAPACITY_FACTOR = 0.80      # 80% of full capacity
 DATACENTER_MW = DATACENTER_FULL_CAPACITY_MW * DATACENTER_CAPACITY_FACTOR  # 672 MW
 
-# --- SMR (Small Modular Reactor) ---
+# - SMR (Small Modular Reactor)
 SMR_CAPACITY_MW = 300.0
 SMR_HEROYA_BUS = 'Herøy_132'           # Co-located with Porsgrunn industry
 SMR_DATACENTER_BUS = 'Rød_132'         # Co-located with datacenter
 
-# --- Large conventional nuclear ---
+# - Large conventional nuclear
 LARGE_NUCLEAR_MW = 1000.0
 LARGE_NUCLEAR_BUS = 'Grenland_420'     # Highest capacity station in Grenland
 
 
-# ============================================================================
+# 
 # LOAD BASE NETWORK
-# ============================================================================
+# 
 
 def load_base_network():
     """Load the base case network with loads."""
@@ -74,9 +74,9 @@ def load_base_network():
     return network
 
 
-# ============================================================================
+# 
 # SCENARIO 1: BASE CASE
-# ============================================================================
+# 
 
 def create_base_scenario(network):
     """

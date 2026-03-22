@@ -782,15 +782,24 @@ def build_network(buses_df, transmission_lines, regional_lines,
             capacity = TRANSFORMER_CAPACITY.get(
                 (v_high, v_low), 200)  # default 200 MVA
             trafo_name = f"TR_{bus_id}_{v_high}_{v_low}"
-            network.add("Transformer", trafo_name,
+            network.add("Link", trafo_name,
                         bus0=bus_high, bus1=bus_low,
-                        s_nom=capacity,
-                        x=0.12,
-                        r=0.003,
-                        tap_ratio=1.0,
-                        model="t")
+                        p_nom=capacity,
+                        p_min_pu=-1,
+                        efficiency=1.0)
 
-    print(f"  {len(network.transformers)} transformers")
+    print(f"  {len(network.links)} transformers") ### IS THIS CORRECT? ###
+    
+    # Remove orphan links referencing non-existent buses
+    orphan_links = []
+    for link in network.links.index:
+        if (network.links.loc[link, 'bus0'] not in network.buses.index or
+            network.links.loc[link, 'bus1'] not in network.buses.index):
+            orphan_links.append(link)
+    if orphan_links:
+        for link in orphan_links:
+            network.remove("Link", link)
+        print(f"  Removed {len(orphan_links)} orphan links: {orphan_links}")
 
     # ------------------------------------------------------------------
     # 6. Add lines
@@ -835,6 +844,15 @@ def build_network(buses_df, transmission_lines, regional_lines,
                      r=r, x=x, s_nom=s_nom,
                      length=line['length_m'] / 1000.0)
         line_count += 1
+    
+    # Remove lines connected to UNNAMED buses
+    unnamed_lines = [l for l in network.lines.index 
+                     if network.lines.loc[l, 'bus0'] == 'UNNAMED' 
+                     or network.lines.loc[l, 'bus1'] == 'UNNAMED']
+    for l in unnamed_lines:
+        network.remove("Line", l)
+    if unnamed_lines:
+        print(f"  Removed {len(unnamed_lines)} lines with UNNAMED buses")
 
     print(f"  {line_count} lines added ({skipped} skipped)")
     
@@ -853,6 +871,22 @@ def build_network(buses_df, transmission_lines, regional_lines,
                      r=0.002, x=0.02, s_nom=300,
                      length=2.0)
         print("  Added manual cable: Roligheten 145kV - Herøy (underground)")
+        
+    # Brevik 24kV is the distribution bus at Brevik — connected internally
+    if 'Brevik_24kV' in network.buses.index and 'Brevik' in network.buses.index:
+        network.add("Line", "Brevik_24kV_cable",
+                     bus0="Brevik_24kV", bus1="Brevik",
+                     r=0.001, x=0.01, s_nom=100,
+                     length=0.1)
+        print("  Added manual cable: Brevik_24kV - Brevik (internal)")
+
+    # Langesund connects to Brevik via underground cable
+    if 'Langesund' in network.buses.index and 'Brevik' in network.buses.index:
+        network.add("Line", "Langesund_Brevik_cable",
+                     bus0="Langesund", bus1="Brevik",
+                     r=0.005, x=0.05, s_nom=100,
+                     length=5.0)
+        print("  Added manual cable: Langesund - Brevik (underground)")
 
     # ------------------------------------------------------------------
     # 7. Add hydro generators
@@ -927,7 +961,7 @@ def inspect_network(network):
     print("\n  Components:")
     print(f"    Buses:            {len(network.buses)}")
     print(f"    Lines:            {len(network.lines)}")
-    print(f"    Transformers:     {len(network.transformers)}")
+    print(f"    Transformers:     {len(network.links)}")
     print(f"    Generators:       {len(network.generators)}")
 
     # Buses by voltage level
@@ -955,7 +989,7 @@ def inspect_network(network):
 
     # Connectivity check
     connected = (set(network.lines['bus0']) | set(network.lines['bus1']) |
-                 set(network.transformers['bus0']) | set(network.transformers['bus1']))
+                 set(network.links['bus0']) | set(network.links['bus1']))
     isolated = set(network.buses.index) - connected
     if isolated:
         print(f"\n  ⚠ {len(isolated)} isolated buses (no connections):")
@@ -969,7 +1003,7 @@ def inspect_network(network):
     for _, line in network.lines.iterrows():
         adj.setdefault(line['bus0'], set()).add(line['bus1'])
         adj.setdefault(line['bus1'], set()).add(line['bus0'])
-    for _, trafo in network.transformers.iterrows():
+    for _, trafo in network.links.iterrows():
         adj.setdefault(trafo['bus0'], set()).add(trafo['bus1'])
         adj.setdefault(trafo['bus1'], set()).add(trafo['bus0'])
 
