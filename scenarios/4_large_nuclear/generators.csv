@@ -1,132 +1,124 @@
 name,bus,p_nom,p_min_pu,carrier,marginal_cost
-HYDRO_Berlifoss,UNNAMED,9.5,0.0,hydro,0.0
-HYDRO_Dynjanfoss,EXT_LINE105_start,33.0,0.0,hydro,0.0
-HYDRO_Høgefoss,UNNAMED,26.5,0.0,hydro,0.0
-HYDRO_Tjønnefoss,UNNAMED,6.0,0.0,hydro,0.0
-HYDRO_Nisserdam,UNNAMED,1.8,0.0,hydro,0.0
-HYDRO_Vafos,T_66_HAUGHOLT_66,4.89,0.0,hydro,0.0
-HYDRO_Langfoss,T_66_HAUGHOLT_66,2.4,0.0,hydro,0.0
-HYDRO_Tveitereidfoss,T_66_HAUGHOLT_66,2.6,0.0,hydro,0.0
-HYDRO_Kammerfoss,EXT_S_66_T_BRÅTEN,1.9,0.0,hydro,0.0
-HYDRO_Songa,Songa,120.0,0.0,hydro,0.0
-HYDRO_Åmdal,T1_ÅMDAL,21.0,0.0,hydro,0.0
-HYDRO_Fjone,SANDVIKSKOLLEN,50.0,0.0,hydro,0.0
-HYDRO_Osen,T1_OSEN,16.5,0.0,hydro,0.0
-HYDRO_Ulefoss,Holla,6.4,0.0,hydro,0.0
-HYDRO_Aall-Ulefoss,Holla,5.4,0.0,hydro,0.0
-HYDRO_Vrangfoss,Vrangfoss_132_kV_66,36.0,0.0,hydro,0.0
-HYDRO_Eidsfoss,Vrangfoss_132_kV_66,15.0,0.0,hydro,0.0
-HYDRO_Sundsbarm,Flatin,103.0,0.0,hydro,0.0
-HYDRO_Hjartdøla,Hjartdøla,120.0,0.0,hydro,0.0
-HYDRO_Bjordalen,Hjartdøla,2.9,0.0,hydro,0.0
-HYDRO_Mydalen,Hjartdøla,7.0,0.0,hydro,0.0
-HYDRO_Svelgfoss,TINNESGATA,92.0,0.0,hydro,0.0
-HYDRO_Tinfos I,TINNESGATA,41.0,0.0,hydro,0.0
-HYDRO_Grønvollfoss,EXT_Svelgfoss,33.0,0.0,hydro,0.0
-HYDRO_Årlifoss,EXT_Årlifoss,22.2,0.0,hydro,0.0
-HYDRO_Frøystul,EXT_Frøystul,45.6,0.0,hydro,0.0
-HYDRO_Vemork,Vemorktoppen_300,204.0,0.0,hydro,0.0
-HYDRO_Mæl,MÆL,37.5,0.0,hydro,0.0
-HYDRO_Eidet,Frogner,2.3,0.0,hydro,0.0
-HYDRO_Klosterfoss,Moflata,12.9,0.0,hydro,0.0
-HYDRO_Mo,Mo_Telemark_11_kV,3.15,0.0,hydro,0.0
-HYDRO_Hogstad,Opdalen,9.6,0.0,hydro,0.0
-HYDRO_Toklev,Opdalen,4.8,0.0,hydro,0.0
-HYDRO_Kiste,Tudal,5.87,0.0,hydro,0.0
-HYDRO_Rolleivstadvatn,Einangsmoen,-0.3,0.0,hydro,0.0
-HYDRO_Haukrei,SKRIMSDALEN,16.0,0.0,hydro,0.0
-HYDRO_Hogga,Lunde_Telemark_66_kV,17.0,0.0,hydro,0.0
-HYDRO_Skree,T1_ÅMDAL,6.9,0.0,hydro,0.0
-HYDRO_Gausbu,T1_ÅMDAL,7.2,0.0,hydro,0.0
-HYDRO_Moflåt,Rjukan_132,30.0,0.0,hydro,0.0
-HYDRO_Såheim,Hydro_Rjukan_Næringspark,189.0,0.0,hydro,0.0
-HYDRO_Flittig,Mo_Telemark_11_kV,6.5,0.0,hydro,0.0
-HYDRO_Aas,Rød_132,1.0,0.0,hydro,0.0
-HYDRO_Finndøla,Einangsmoen,108.0,0.0,hydro,0.0
-HYDRO_Vinje,Vinje,300.0,0.0,hydro,0.0
-HYDRO_Kjela,Kjela,62.0,0.0,hydro,0.0
-HYDRO_Haukeli,Kjela,4.9,0.0,hydro,0.0
-HYDRO_Tokke,Tokke,430.0,0.0,hydro,0.0
-HYDRO_Byrte,Lio,20.0,0.0,hydro,0.0
-HYDRO_Lio,Lio,43.0,0.0,hydro,0.0
-HYDRO_Stegaros,Vemorktoppen_300,2.4,0.0,hydro,0.0
-HYDRO_Mår,Mår,180.0,0.0,hydro,0.0
-HYDRO_Grunnåi,Flatin,25.32,0.0,hydro,0.0
-HYDRO_Flatlandsåi,T1_OSEN,1.3,0.0,hydro,0.0
-HYDRO_Suvdal (Kleppsvatn),Tørdal,1.5,0.0,hydro,0.0
-HYDRO_Suvdal (Buvasselva),Tørdal,1.35,0.0,hydro,0.0
-HYDRO_Rekåa,EXT_Grønvollfoss,0.56,0.0,hydro,0.0
-HYDRO_Strand I,Hjartdøla,0.0,0.0,hydro,0.0
-HYDRO_Sagabekken 2,Flatin,0.33,0.0,hydro,0.0
-HYDRO_Sagabekken 3,Flatin,0.15,0.0,hydro,0.0
-HYDRO_Tinfos II,TINNESGATA,3.5,0.0,hydro,0.0
-HYDRO_Bjoråi,T1_ÅMDAL,0.03,0.0,hydro,0.0
-HYDRO_Deilbekken,Tørdal,0.03,0.0,hydro,0.0
-HYDRO_Fossum,Århus,0.81,0.0,hydro,0.0
-HYDRO_Reinstaul,Flatin,0.02,0.0,hydro,0.0
-HYDRO_Nørsteteig,Hjartdøla,0.08,0.0,hydro,0.0
-HYDRO_Kvennhusåi,Flatin,1.0,0.0,hydro,0.0
-HYDRO_Kvåmm,Libru_transformatorstasjon,0.02,0.0,hydro,0.0
-HYDRO_Reiersdalen,Lunde_Telemark_66_kV,0.0,0.0,hydro,0.0
-HYDRO_Oterholtfoss,EIKA_TRAFOSTASJON,0.85,0.0,hydro,0.0
-HYDRO_Tveiten,Flatin,0.04,0.0,hydro,0.0
-HYDRO_Smørklepp I,Vinje,0.36,0.0,hydro,0.0
-HYDRO_Kvitingen,Gvarv_66_kV_66,0.3,0.0,hydro,0.0
-HYDRO_Helle Bruk,EXT_BRÅTEN,0.6,0.0,hydro,0.0
-HYDRO_Juvet,Einangsmoen,0.45,0.0,hydro,0.0
-HYDRO_Frøvik Gård,EXT_S_66_T_BRÅTEN,0.01,0.0,hydro,0.0
-HYDRO_Kvernhusfossen,EXT_Gjerdemyra,0.01,0.0,hydro,0.0
-HYDRO_Uvdal,Eika_66_kV,0.04,0.0,hydro,0.0
-HYDRO_Søråi (Momrak),Einangsmoen,0.04,0.0,hydro,0.0
-HYDRO_Sagfossen,Tudal,0.8,0.0,hydro,0.0
-HYDRO_Slettevann,Mo_Telemark_11_kV,0.7,0.0,hydro,0.0
-HYDRO_Moe,EXT_DALSFOS_AVGR_MAST215,0.01,0.0,hydro,0.0
-HYDRO_Naurak,EXT_LINE101_start,0.45,0.0,hydro,0.0
-HYDRO_Bjordøla,Hjartdøla,0.13,0.0,hydro,0.0
-HYDRO_Straumstøyl,Songa,0.4,0.0,hydro,0.0
-HYDRO_Trollkraft,Songa,0.18,0.0,hydro,0.0
-HYDRO_Skogbuåna,UNNAMED,0.86,0.0,hydro,0.0
-HYDRO_Sagabekken 1,Flatin,0.4,0.0,hydro,0.0
-HYDRO_Mjella,EXT_Ålamoen,0.2,0.0,hydro,0.0
-HYDRO_Hovuduk,Flatin,0.45,0.0,hydro,0.0
-HYDRO_Soks,EXT_LINE105_start,1.48,0.0,hydro,0.0
-HYDRO_Heiåi,T1_OSEN,0.4,0.0,hydro,0.0
-HYDRO_Mærdalsåi,T1_OSEN,0.4,0.0,hydro,0.0
-HYDRO_Momrak,Einangsmoen,1.0,0.0,hydro,0.0
-HYDRO_Tuddal,Rjukan_132,1.6,0.0,hydro,0.0
-HYDRO_Åmot,Nordagutu,2.2,0.0,hydro,0.0
-HYDRO_Grytåi,SANDVIKSKOLLEN,0.86,0.0,hydro,0.0
-HYDRO_Heiåi_Seljord,Hjartdøla,2.4,0.0,hydro,0.0
-HYDRO_Nordbøåna,SANDVIKSKOLLEN,1.6,0.0,hydro,0.0
-HYDRO_Holdal,Kjela,1.24,0.0,hydro,0.0
-HYDRO_Heggtveit,T1_ÅMDAL,1.66,0.0,hydro,0.0
-HYDRO_Nape,Einangsmoen,1.93,0.0,hydro,0.0
-HYDRO_Smørklepp II,Vinje,0.32,0.0,hydro,0.0
-HYDRO_Tinnkraft,MÆL,2.3,0.0,hydro,0.0
-HYDRO_Middøla,MÆL,4.36,0.0,hydro,0.0
-HYDRO_Follsjå,EXT_Svelgfoss,2.9,0.0,hydro,0.0
-HYDRO_Fjellet,Mo_Telemark_11_kV,4.3,0.0,hydro,0.0
-HYDRO_Godal,Nordagutu,0.52,0.0,hydro,0.0
-HYDRO_Bestul,Nordagutu,-0.71,0.0,hydro,0.0
-HYDRO_Nedre Urdalen,MÆL,0.74,0.0,hydro,0.0
-HYDRO_Høgefoss_Nissedal,UNNAMED,26.5,0.0,hydro,0.0
-HYDRO_Trontveitåna,SANDVIKSKOLLEN,1.24,0.0,hydro,0.0
-HYDRO_Kvitåi,Mår,2.58,0.0,hydro,0.0
-HYDRO_Nye Suvdøla,Tørdal,9.0,0.0,hydro,0.0
-HYDRO_Husvollåe,MÆL,5.96,0.0,hydro,0.0
-HYDRO_Vesle Kjela,Kjela,8.5,0.0,hydro,0.0
-HYDRO_Gjuvåa,Rjukan_132,4.8,0.0,hydro,0.0
-HYDRO_Bergesåi,T1_OSEN,3.5,0.0,hydro,0.0
-HYDRO_Dalsfos Øst,EXT_DALSFOS_AVGR_MAST215,7.6,0.0,hydro,0.0
-HYDRO_Lauvstad,Tørdal,1.89,0.0,hydro,0.0
-HYDRO_Åmotsfoss,UNNAMED,3.78,0.0,hydro,0.0
-HYDRO_Nye Gjøv,SKRIMSDALEN,0.99,0.0,hydro,0.0
-HYDRO_Buvasselva,Tørdal,0.73,0.0,hydro,0.0
-HYDRO_Holt,Mo_Telemark_11_kV,1.5,0.0,hydro,0.0
-HYDRO_Skjeggfoss,Tørdal,1.8,0.0,hydro,0.0
-HYDRO_Bjørnstadåi,Einangsmoen,2.01,0.0,hydro,0.0
-HYDRO_Skotfoss,Skotfoss,24.0,0.0,hydro,0.0
-HYDRO_Kvennåi,KOLLTVEIT,1.73,0.0,hydro,0.0
+HYDRO_Berlifoss,SKRIMSDALEN,9.5,0.0,hydro,5.0
+HYDRO_Høgefoss,SKRIMSDALEN,26.5,0.0,hydro,5.0
+HYDRO_Tjønnefoss,SKRIMSDALEN,6.0,0.0,hydro,5.0
+HYDRO_Nisserdam,SKRIMSDALEN,1.8,0.0,hydro,5.0
+HYDRO_Vafos,T_66_HAUGHOLT_66,4.89,0.0,hydro,5.0
+HYDRO_Langfoss,T_66_HAUGHOLT_66,2.4,0.0,hydro,5.0
+HYDRO_Tveitereidfoss,T_66_HAUGHOLT_66,2.6,0.0,hydro,5.0
+HYDRO_Kammerfoss,EXT_S_66_T_BRÅTEN,1.9,0.0,hydro,5.0
+HYDRO_Songa,Songa,120.0,0.0,hydro,5.0
+HYDRO_Åmdal,Flatin,21.0,0.0,hydro,5.0
+HYDRO_Fjone,Tørdal,50.0,0.0,hydro,5.0
+HYDRO_Osen,Flatin,16.5,0.0,hydro,5.0
+HYDRO_Ulefoss,Holla,6.4,0.0,hydro,5.0
+HYDRO_Aall-Ulefoss,Holla,5.4,0.0,hydro,5.0
+HYDRO_Vrangfoss,Vrangfoss_132_kV_66,36.0,0.0,hydro,5.0
+HYDRO_Eidsfoss,Vrangfoss_132_kV_66,15.0,0.0,hydro,5.0
+HYDRO_Sundsbarm,Flatin,103.0,0.0,hydro,5.0
+HYDRO_Hjartdøla,Hjartdøla,120.0,0.0,hydro,5.0
+HYDRO_Bjordalen,Hjartdøla,2.9,0.0,hydro,5.0
+HYDRO_Mydalen,Hjartdøla,7.0,0.0,hydro,5.0
+HYDRO_Svelgfoss,TINNESGATA,92.0,0.0,hydro,5.0
+HYDRO_Tinfos I,TINNESGATA,41.0,0.0,hydro,5.0
+HYDRO_Grønvollfoss,EXT_Svelgfoss,33.0,0.0,hydro,5.0
+HYDRO_Årlifoss,EXT_Årlifoss,22.2,0.0,hydro,5.0
+HYDRO_Frøystul,EXT_Frøystul,45.6,0.0,hydro,5.0
+HYDRO_Vemork,Vemorktoppen_300,204.0,0.0,hydro,5.0
+HYDRO_Mæl,Rjukan_132,37.5,0.0,hydro,5.0
+HYDRO_Eidet,Frogner,2.3,0.0,hydro,5.0
+HYDRO_Klosterfoss,Moflata,12.9,0.0,hydro,5.0
+HYDRO_Mo,Rød_132,3.15,0.0,hydro,5.0
+HYDRO_Hogstad,Opdalen,9.6,0.0,hydro,5.0
+HYDRO_Toklev,Opdalen,4.8,0.0,hydro,5.0
+HYDRO_Kiste,EXT_Lofstad,5.87,0.0,hydro,5.0
+HYDRO_Haukrei,SKRIMSDALEN,16.0,0.0,hydro,5.0
+HYDRO_Hogga,Lunde_Telemark_66_kV,17.0,0.0,hydro,5.0
+HYDRO_Skree,Flatin,6.9,0.0,hydro,5.0
+HYDRO_Gausbu,LIO_66,7.2,0.0,hydro,5.0
+HYDRO_Moflåt,Rjukan_132,30.0,0.0,hydro,5.0
+HYDRO_Såheim,Hydro_Rjukan_Næringspark,189.0,0.0,hydro,5.0
+HYDRO_Flittig,Rød_132,6.5,0.0,hydro,5.0
+HYDRO_Aas,Rød_132,1.0,0.0,hydro,5.0
+HYDRO_Finndøla,Einangsmoen,108.0,0.0,hydro,5.0
+HYDRO_Vinje,Vinje,300.0,0.0,hydro,5.0
+HYDRO_Kjela,Kjela,62.0,0.0,hydro,5.0
+HYDRO_Haukeli,Kjela,4.9,0.0,hydro,5.0
+HYDRO_Tokke,Tokke,430.0,0.0,hydro,5.0
+HYDRO_Byrte,LIO_66,20.0,0.0,hydro,5.0
+HYDRO_Lio,LIO_66,43.0,0.0,hydro,5.0
+HYDRO_Stegaros,Vemorktoppen_300,2.4,0.0,hydro,5.0
+HYDRO_Mår,Rjukan_132,180.0,0.0,hydro,5.0
+HYDRO_Grunnåi,Flatin,25.32,0.0,hydro,5.0
+HYDRO_Flatlandsåi,Flatin,1.3,0.0,hydro,5.0
+HYDRO_Suvdal (Kleppsvatn),Tørdal,1.5,0.0,hydro,5.0
+HYDRO_Suvdal (Buvasselva),Tørdal,1.35,0.0,hydro,5.0
+HYDRO_Rekåa,EXT_Grønvollfoss,0.56,0.0,hydro,5.0
+HYDRO_Sagabekken 2,Flatin,0.33,0.0,hydro,5.0
+HYDRO_Sagabekken 3,Flatin,0.15,0.0,hydro,5.0
+HYDRO_Tinfos II,TINNESGATA,3.5,0.0,hydro,5.0
+HYDRO_Bjoråi,Einangsmoen,0.03,0.0,hydro,5.0
+HYDRO_Deilbekken,Tørdal,0.03,0.0,hydro,5.0
+HYDRO_Fossum,Århus,0.81,0.0,hydro,5.0
+HYDRO_Reinstaul,Flatin,0.02,0.0,hydro,5.0
+HYDRO_Nørsteteig,Hjartdøla,0.08,0.0,hydro,5.0
+HYDRO_Kvennhusåi,Flatin,1.0,0.0,hydro,5.0
+HYDRO_Kvåmm,Libru_transformatorstasjon,0.02,0.0,hydro,5.0
+HYDRO_Oterholtfoss,EIKA_TRAFOSTASJON,0.85,0.0,hydro,5.0
+HYDRO_Tveiten,Flatin,0.04,0.0,hydro,5.0
+HYDRO_Smørklepp I,Vinje,0.36,0.0,hydro,5.0
+HYDRO_Kvitingen,Gvarv_66_kV_66,0.3,0.0,hydro,5.0
+HYDRO_Helle Bruk,EXT_BRÅTEN,0.6,0.0,hydro,5.0
+HYDRO_Juvet,Einangsmoen,0.45,0.0,hydro,5.0
+HYDRO_Frøvik Gård,EXT_S_66_T_BRÅTEN,0.01,0.0,hydro,5.0
+HYDRO_Kvernhusfossen,EXT_Gjerdemyra,0.01,0.0,hydro,5.0
+HYDRO_Uvdal,Eika_66_kV,0.04,0.0,hydro,5.0
+HYDRO_Søråi (Momrak),Einangsmoen,0.04,0.0,hydro,5.0
+HYDRO_Sagfossen,Sørtveit_132,0.8,0.0,hydro,5.0
+HYDRO_Slettevann,Rød_132,0.7,0.0,hydro,5.0
+HYDRO_Moe,EXT_DALSFOS_AVGR_MAST215,0.01,0.0,hydro,5.0
+HYDRO_Bjordøla,Hjartdøla,0.13,0.0,hydro,5.0
+HYDRO_Straumstøyl,Songa,0.4,0.0,hydro,5.0
+HYDRO_Trollkraft,Songa,0.18,0.0,hydro,5.0
+HYDRO_Skogbuåna,SKRIMSDALEN,0.86,0.0,hydro,5.0
+HYDRO_Sagabekken 1,Flatin,0.4,0.0,hydro,5.0
+HYDRO_Mjella,EXT_Ålamoen,0.2,0.0,hydro,5.0
+HYDRO_Hovuduk,Flatin,0.45,0.0,hydro,5.0
+HYDRO_Heiåi,Flatin,0.4,0.0,hydro,5.0
+HYDRO_Mærdalsåi,Flatin,0.4,0.0,hydro,5.0
+HYDRO_Momrak,Einangsmoen,1.0,0.0,hydro,5.0
+HYDRO_Tuddal,Rjukan_132,1.6,0.0,hydro,5.0
+HYDRO_Åmot,Nordagutu,2.2,0.0,hydro,5.0
+HYDRO_Grytåi,Einangsmoen,0.86,0.0,hydro,5.0
+HYDRO_Heiåi_Seljord,Hjartdøla,2.4,0.0,hydro,5.0
+HYDRO_Nordbøåna,Tørdal,1.6,0.0,hydro,5.0
+HYDRO_Holdal,Kjela,1.24,0.0,hydro,5.0
+HYDRO_Heggtveit,Flatin,1.66,0.0,hydro,5.0
+HYDRO_Nape,Einangsmoen,1.93,0.0,hydro,5.0
+HYDRO_Smørklepp II,Vinje,0.32,0.0,hydro,5.0
+HYDRO_Tinnkraft,Rjukan_132,2.3,0.0,hydro,5.0
+HYDRO_Middøla,Rjukan_132,4.36,0.0,hydro,5.0
+HYDRO_Follsjå,EXT_Svelgfoss,2.9,0.0,hydro,5.0
+HYDRO_Fjellet,Opdalen,4.3,0.0,hydro,5.0
+HYDRO_Godal,Nordagutu,0.52,0.0,hydro,5.0
+HYDRO_Nedre Urdalen,Rjukan_132,0.74,0.0,hydro,5.0
+HYDRO_Høgefoss_Nissedal,SKRIMSDALEN,26.5,0.0,hydro,5.0
+HYDRO_Kvitåi,Rjukan_132,2.58,0.0,hydro,5.0
+HYDRO_Nye Suvdøla,Tørdal,9.0,0.0,hydro,5.0
+HYDRO_Husvollåe,Rjukan_132,5.96,0.0,hydro,5.0
+HYDRO_Vesle Kjela,Kjela,8.5,0.0,hydro,5.0
+HYDRO_Gjuvåa,Rjukan_132,4.8,0.0,hydro,5.0
+HYDRO_Bergesåi,Flatin,3.5,0.0,hydro,5.0
+HYDRO_Dalsfos Øst,EXT_DALSFOS_AVGR_MAST215,7.6,0.0,hydro,5.0
+HYDRO_Lauvstad,Tørdal,1.89,0.0,hydro,5.0
+HYDRO_Åmotsfoss,SKRIMSDALEN,3.78,0.0,hydro,5.0
+HYDRO_Nye Gjøv,SKRIMSDALEN,0.99,0.0,hydro,5.0
+HYDRO_Buvasselva,Tørdal,0.73,0.0,hydro,5.0
+HYDRO_Holt,Rød_132,1.5,0.0,hydro,5.0
+HYDRO_Skjeggfoss,Tørdal,1.8,0.0,hydro,5.0
+HYDRO_Bjørnstadåi,Einangsmoen,2.01,0.0,hydro,5.0
+HYDRO_Skotfoss,Skotfoss,24.0,0.0,hydro,5.0
+HYDRO_Kvennåi,Tørdal,1.73,0.0,hydro,5.0
 SOLAR_Fossum solkraftverk,Rød_132,7.5,0.0,solar,0.0
 SOLAR_Fyresdal solkraftverk,Einangsmoen,12.0,0.0,solar,0.0
 GRID_EXT_Sylling,EXT_Sylling,1500.0,-1.0,external_grid,50.0
@@ -141,7 +133,6 @@ GRID_EXT_Gjerdemyra,EXT_Gjerdemyra,280.0,-1.0,external_grid,50.0
 GRID_EXT_Ålamoen,EXT_Ålamoen,280.0,-1.0,external_grid,50.0
 GRID_EXT_Grønvollfoss,EXT_Grønvollfoss,280.0,-1.0,external_grid,50.0
 GRID_EXT_Einangsmoen,EXT_Einangsmoen,280.0,-1.0,external_grid,50.0
-GRID_EXT_LINE42_end,EXT_LINE42_end,280.0,-1.0,external_grid,50.0
 GRID_EXT_Lofstad,EXT_Lofstad,280.0,-1.0,external_grid,50.0
 GRID_EXT_Meen,EXT_Meen,280.0,-1.0,external_grid,50.0
 GRID_EXT_Frøystul,EXT_Frøystul,280.0,-1.0,external_grid,50.0
@@ -150,14 +141,6 @@ GRID_EXT_Årlifoss,EXT_Årlifoss,280.0,-1.0,external_grid,50.0
 GRID_EXT_Bjørgedalen,EXT_Bjørgedalen,280.0,-1.0,external_grid,50.0
 GRID_EXT_Skollenborg,EXT_Skollenborg,280.0,-1.0,external_grid,50.0
 GRID_EXT_Grønvollfoss_1_2,EXT_Grønvollfoss_1_2,280.0,-1.0,external_grid,50.0
-GRID_EXT_Hjartdøla,EXT_Hjartdøla,280.0,-1.0,external_grid,50.0
-GRID_EXT_Rød_del_2h,EXT_Rød_del_2h,280.0,-1.0,external_grid,50.0
-GRID_EXT_Dolven,EXT_Dolven,280.0,-1.0,external_grid,50.0
-GRID_EXT_Solum,EXT_Solum,280.0,-1.0,external_grid,50.0
-GRID_EXT_LINE101_start,EXT_LINE101_start,280.0,-1.0,external_grid,50.0
-GRID_EXT_Rød_del_2v,EXT_Rød_del_2v,280.0,-1.0,external_grid,50.0
-GRID_EXT_LINE105_start,EXT_LINE105_start,280.0,-1.0,external_grid,50.0
-GRID_EXT_LINE105_end,EXT_LINE105_end,280.0,-1.0,external_grid,50.0
 GRID_EXT_DALSFOS_AVGR_MAST215,EXT_DALSFOS_AVGR_MAST215,100.0,-1.0,external_grid,50.0
 GRID_EXT_S_66_T_BRÅTEN,EXT_S_66_T_BRÅTEN,100.0,-1.0,external_grid,50.0
 GRID_EXT_BRÅTEN,EXT_BRÅTEN,280.0,-1.0,external_grid,50.0

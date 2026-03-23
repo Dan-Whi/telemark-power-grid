@@ -83,7 +83,24 @@ def load_all_scenarios():
 # ============================================================================
 # RUN LINEAR OPF
 # ============================================================================
-    
+
+def add_load_shedding(network, p_nom=1e4, marginal_cost=1e4):
+    """
+    Add very expensive fallback generation at every bus.
+    If used, it indicates unmet load due to bottlenecks or insufficient supply.
+    """
+    for bus in network.buses.index:
+        name = f"SHED_{bus}"
+        if name not in network.generators.index:
+            network.add(
+                "Generator",
+                name,
+                bus=bus,
+                p_nom=p_nom,
+                carrier="load_shedding",
+                marginal_cost=marginal_cost
+            )
+
 def run_lopf(network, scenario_name):
     
     """
@@ -92,67 +109,56 @@ def run_lopf(network, scenario_name):
     """
     
     print(f"\n  Running OPF for '{SCENARIO_NAMES.get(scenario_name, scenario_name)}'...")
+    
 
     # Ensure transformer links are bidirectional
     if len(network.links) > 0:
         network.links['p_min_pu'] = -1
-
-    # Remove loads/gens/buses on isolated buses
+        
     connected = (set(network.lines['bus0']) | set(network.lines['bus1']) |
-                 set(network.links['bus0']) | set(network.links['bus1']))
+             set(network.links['bus0']) | set(network.links['bus1']))
     isolated = set(network.buses.index) - connected
     if isolated:
-        isolated_loads = network.loads[network.loads['bus'].isin(isolated)].index
-        for load in isolated_loads:
-            network.remove("Load", load)
-        isolated_gens = network.generators[network.generators['bus'].isin(isolated)].index
-        for gen in isolated_gens:
-            network.remove("Generator", gen)
-        for bus in isolated:
-            network.remove("Bus", bus)
-        print(f"    Removed {len(isolated)} isolated buses, {len(isolated_loads)} loads")
+        print(f"    ERROR: Found isolated buses in cleaned model: {sorted(isolated)}")
+        return False
 
-    # Add slack generators to sub-networks without external grid
+    # Connectivity check: all buses must be reachable from one starting bus
     adj = {}
     for _, line in network.lines.iterrows():
-        adj.setdefault(line['bus0'], set()).add(line['bus1'])
-        adj.setdefault(line['bus1'], set()).add(line['bus0'])
+        b0, b1 = line['bus0'], line['bus1']
+        adj.setdefault(b0, set()).add(b1)
+        adj.setdefault(b1, set()).add(b0)
+
     for _, link in network.links.iterrows():
-        adj.setdefault(link['bus0'], set()).add(link['bus1'])
-        adj.setdefault(link['bus1'], set()).add(link['bus0'])
-    
+        b0, b1 = link['bus0'], link['bus1']
+        adj.setdefault(b0, set()).add(b1)
+        adj.setdefault(b1, set()).add(b0)
+
+    start_bus = network.buses.index[0]
     visited = set()
-    components = []
-    for bus in network.buses.index:
-        if bus not in visited and bus in adj:
-            component = set()
-            queue = [bus]
-            while queue:
-                node = queue.pop(0)
-                if node not in visited:
-                    visited.add(node)
-                    component.add(node)
-                    for neighbor in adj.get(node, []):
-                        if neighbor not in visited:
-                            queue.append(neighbor)
-            components.append(component)
-    
-    for i, comp in enumerate(components):
-        comp_gens = network.generators[network.generators['bus'].isin(comp)]
-        has_ext = any('GRID_EXT' in g for g in comp_gens.index)
-        if not has_ext:
-            slack_bus = sorted(comp)[0]
-            network.add("Generator", f"SLACK_{slack_bus}",
-                        bus=slack_bus, p_nom=5000, p_min_pu=-1,
-                        carrier="external_grid", marginal_cost=50)
-            print(f"    Added slack generator at {slack_bus}")
+    stack = [start_bus]
+
+    while stack:
+        b = stack.pop()
+        if b in visited:
+            continue
+        visited.add(b)
+        stack.extend(adj.get(b, []))
+
+    if len(visited) != len(network.buses):
+        missing = sorted(set(network.buses.index) - visited)
+        print(f"    ERROR: Network not fully connected. Reachable: {len(visited)} / {len(network.buses)}")
+        print(f"    Unreachable buses: {missing}")
+        return False
 
     # Ensure all generators have a marginal cost
     if 'marginal_cost' not in network.generators.columns:
         network.generators['marginal_cost'] = 0
     network.generators.loc[
         network.generators['marginal_cost'].isna(), 'marginal_cost'] = 0
-
+    
+    add_load_shedding(network)
+    
     try:
         status = network.optimize(solver_name='highs')
         if status[0] == 'ok':
@@ -164,6 +170,18 @@ def run_lopf(network, scenario_name):
     except Exception as e:
         print(f"    ERROR: {e}")
         return False
+    
+    shed_gens = [g for g in network.generators.index if g.startswith("SHED_")]
+    shed = network.generators_t.p[shed_gens]
+    total_shed_mwh = shed.sum().sum()
+
+    if total_shed_mwh > 1e-3:
+        print(f"    Load shedding used: {total_shed_mwh / 1000:.2f} GWh")
+        shed_totals = shed.sum().sort_values(ascending=False)
+        print("    Top shedding buses:")
+        print(shed_totals[shed_totals > 1e-3].head(15))
+    else:
+        print("    No load shedding used")
 
 
 # ============================================================================

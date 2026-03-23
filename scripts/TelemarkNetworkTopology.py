@@ -82,6 +82,87 @@ TRANSFORMER_CAPACITY = {
     (132, 66):  200,
 }
 
+# --------------------------------------------------------------------------
+# HARDCODED CLEANUP SETTINGS
+# --------------------------------------------------------------------------
+
+# Raw merged line rows to remove from all_lines after endpoint matching
+BAD_ALL_LINE_INDICES = [33, 42, 98, 100, 101, 104, 105]
+
+# Empty isolated buses that can be removed directly
+SAFE_REMOVE_BUSES = [
+    # Original bad / isolated buses
+    'AAMDAL',
+    'Drangedal',
+    'KOLLTVEIT',
+    'Lio',
+    'Mo_Telemark_11_kV',
+    'NESLANDSVATN_TRANSFORMATORSTASJON',
+    'NORDAGUTU_TRANSFORMATORSTASJON',
+    'SANDVIKSKOLLEN',
+    'SELJORD_TRAFOSTASJON',
+    'Sam_Eyde_132_kV',
+    'T1_ÅMDAL',
+    'Tudal',
+    'UNNAMED',
+    'EXT_LINE101_start',
+    'EXT_LINE42_end',
+
+    # Remaining disconnected islands
+    'EXT_Hjartdøla',
+    'EXT_Rød_del_2h',
+    'EXT_Rød_del_2v',
+    'MÆL',
+    'Mår',
+    'KVITESEID_TRAFOSTASJON',
+    'T1_OSEN',
+    'EXT_Dolven',
+    'EXT_Solum',
+]
+
+# Buses that should not survive as final buses, but whose generation
+# must first be remapped to connected buses
+BUS_REMAP = {
+    'Lio': 'LIO_66',
+    'Mo_Telemark_11_kV': 'Rød_132',
+    'Tudal': 'Opdalen',
+    'KOLLTVEIT': 'Flatin',
+    'T1_ÅMDAL': 'Flatin',
+    'SANDVIKSKOLLEN': 'Tørdal',
+    'EXT_LINE101_start': 'SKRIMSDALEN',
+}
+
+# Hydro generators currently landing on UNNAMED should be remapped explicitly
+HYDRO_REMAP = {
+    # Previously remapped hydro from bad isolated buses
+    'HYDRO_Berlifoss': 'SKRIMSDALEN',
+    'HYDRO_Høgefoss': 'SKRIMSDALEN',
+    'HYDRO_Tjønnefoss': 'SKRIMSDALEN',
+    'HYDRO_Nisserdam': 'SKRIMSDALEN',
+    'HYDRO_Skogbuåna': 'SKRIMSDALEN',
+    'HYDRO_Høgefoss_Nissedal': 'SKRIMSDALEN',
+    'HYDRO_Åmotsfoss': 'SKRIMSDALEN',
+
+    # MÆL–Mår island -> main system
+    'HYDRO_Mæl': 'Rjukan_132',
+    'HYDRO_Tinnkraft': 'Rjukan_132',
+    'HYDRO_Middøla': 'Rjukan_132',
+    'HYDRO_Nedre Urdalen': 'Rjukan_132',
+    'HYDRO_Husvollåe': 'Rjukan_132',
+    'HYDRO_Mår': 'Rjukan_132',
+    'HYDRO_Kvitåi': 'Rjukan_132',
+
+    # KVITESEID_TRAFOSTASJON–T1_OSEN island -> main system
+    'HYDRO_Åmdal': 'Flatin',
+    'HYDRO_Osen': 'Flatin',
+    'HYDRO_Skree': 'Flatin',
+    'HYDRO_Flatlandsåi': 'Flatin',
+    'HYDRO_Heiåi': 'Flatin',
+    'HYDRO_Mærdalsåi': 'Flatin',
+    'HYDRO_Heggtveit': 'Flatin',
+    'HYDRO_Bergesåi': 'Flatin',
+}
+
 
 # ============================================================================
 # SHAPEFILE PARSER
@@ -238,8 +319,20 @@ def load_hydro_plants(csv_path, shp_path):
             attrs['x_utm'] = None
             attrs['y_utm'] = None
 
+    #df = pd.DataFrame(csv_rows)
+    #df = df[df['status'] == 'Drift'].copy()
+    
     df = pd.DataFrame(csv_rows)
+    df['capacity_mw'] = pd.to_numeric(df['capacity_mw'], errors='coerce')
+
     df = df[df['status'] == 'Drift'].copy()
+
+    n_bad = (df['capacity_mw'] <= 0).sum()
+    if n_bad > 0:
+        print(f"  Removing {n_bad} hydro plants with nonpositive capacity")
+
+    df = df[df['capacity_mw'] > 0].copy()
+    
     print(f"  Loaded {len(df)} operational hydro plants "
           f"(total: {df['capacity_mw'].sum():.0f} MW)")
     return df
@@ -393,7 +486,13 @@ def create_buses(stations_df, kommune_df):
             clean = f"{clean}_{name_counts[clean]}"
         bus_ids.append(clean)
     buses['bus_id'] = bus_ids
-
+    
+    # Remove unnamed raw station rows from the topology model
+    n_unnamed = (buses['bus_id'] == 'UNNAMED').sum()
+    if n_unnamed > 0:
+        buses = buses[buses['bus_id'] != 'UNNAMED'].copy()
+        print(f"  Removed {n_unnamed} unnamed transformer-station rows")
+    
     # Assign kommuner
     print("  Assigning buses to kommuner...")
     kommune_nrs, kommune_names = [], []
@@ -697,6 +796,141 @@ def add_external_grid_connections(network, bus_registry):
         v_buses = [b for b in ext_buses if network.buses.loc[b, 'v_nom'] == v]
         print(f"    {int(v):>4d} kV: {len(v_buses)} connections")
 
+
+def remove_buses_from_buses_df(buses_df, bus_ids_to_remove):
+    """Remove raw bus rows from buses_df by bus_id."""
+    bus_ids_to_remove = set(bus_ids_to_remove)
+    before = len(buses_df)
+    buses_df = buses_df[~buses_df['bus_id'].isin(bus_ids_to_remove)].copy()
+    removed = before - len(buses_df)
+    if removed > 0:
+        print(f"  Removed {removed} rows from buses_df")
+    return buses_df
+
+
+def clean_all_lines(all_lines):
+    """Remove known bad raw line rows and any lines touching UNNAMED."""
+    print("\nCleaning raw merged lines...")
+
+    before = len(all_lines)
+    all_lines = all_lines.drop(index=BAD_ALL_LINE_INDICES, errors='ignore').copy()
+
+    all_lines = all_lines[
+        all_lines['bus0'].notna() &
+        all_lines['bus1'].notna() &
+        (all_lines['bus0'] != 'UNNAMED') &
+        (all_lines['bus1'] != 'UNNAMED')
+    ].copy()
+
+    removed = before - len(all_lines)
+    print(f"  Removed {removed} bad/unnamed raw line rows")
+    return all_lines.reset_index(drop=True)
+
+
+def remove_network_buses_and_components(network, buses_to_remove):
+    """Remove buses and attached lines/links/generators."""
+    buses_to_remove = [b for b in buses_to_remove if b in network.buses.index]
+    if not buses_to_remove:
+        return
+
+    lines_to_remove = network.lines[
+        network.lines['bus0'].isin(buses_to_remove) |
+        network.lines['bus1'].isin(buses_to_remove)
+    ].index.tolist()
+
+    links_to_remove = network.links[
+        network.links['bus0'].isin(buses_to_remove) |
+        network.links['bus1'].isin(buses_to_remove)
+    ].index.tolist()
+
+    gens_to_remove = network.generators[
+        network.generators['bus'].isin(buses_to_remove)
+    ].index.tolist()
+
+    if len(network.loads) > 0:
+        loads_to_remove = network.loads[
+            network.loads['bus'].isin(buses_to_remove)
+        ].index.tolist()
+    else:
+        loads_to_remove = []
+
+    for name in lines_to_remove:
+        network.remove("Line", name)
+    for name in links_to_remove:
+        network.remove("Link", name)
+    for name in gens_to_remove:
+        network.remove("Generator", name)
+    for name in loads_to_remove:
+        network.remove("Load", name)
+    for name in buses_to_remove:
+        network.remove("Bus", name)
+
+    print(f"  Removed {len(buses_to_remove)} buses from network")
+
+
+def get_active_buses_df_for_generation(buses_df, network):
+    """
+    Keep only raw buses whose corresponding PyPSA buses still exist,
+    so generation is not assigned to removed/orphan buses.
+    """
+    active_bus_ids = set()
+
+    for raw_id in buses_df['bus_id']:
+        if raw_id in network.buses.index:
+            active_bus_ids.add(raw_id)
+            continue
+        if any(b.startswith(raw_id + "_") for b in network.buses.index):
+            active_bus_ids.add(raw_id)
+
+    result = buses_df[buses_df['bus_id'].isin(active_bus_ids)].copy()
+    print(f"  Active buses available for generation assignment: {len(result)}")
+    return result
+
+
+def remap_generator_bus(network, gen_name, new_bus):
+    """Move an already-added generator to a new bus."""
+    if gen_name in network.generators.index and new_bus in network.buses.index:
+        network.generators.loc[gen_name, 'bus'] = new_bus
+        return True
+    return False
+
+def inspect_connected_components(network):
+    """Print buses in each connected component."""
+    adj = {}
+    for _, line in network.lines.iterrows():
+        adj.setdefault(line['bus0'], set()).add(line['bus1'])
+        adj.setdefault(line['bus1'], set()).add(line['bus0'])
+    for _, link in network.links.iterrows():
+        adj.setdefault(link['bus0'], set()).add(link['bus1'])
+        adj.setdefault(link['bus1'], set()).add(link['bus0'])
+
+    visited = set()
+    components = []
+
+    for bus in network.buses.index:
+        if bus in visited:
+            continue
+        stack = [bus]
+        comp = set()
+        while stack:
+            b = stack.pop()
+            if b in visited:
+                continue
+            visited.add(b)
+            comp.add(b)
+            stack.extend(adj.get(b, []))
+        if comp:
+            components.append(comp)
+
+    components = sorted(components, key=len, reverse=True)
+
+    print("\n" + "=" * 60)
+    print("CONNECTED COMPONENT DETAILS")
+    print("=" * 60)
+    for i, comp in enumerate(components, 1):
+        print(f"\nComponent {i} ({len(comp)} buses):")
+        print(", ".join(sorted(comp)))
+
 def build_network(buses_df, transmission_lines, regional_lines,
                   hydro_df, solar_df):
     """
@@ -726,6 +960,7 @@ def build_network(buses_df, transmission_lines, regional_lines,
     # ------------------------------------------------------------------
     print("\nMatching line endpoints to stations...")
     all_lines, ext_buses = match_lines_to_buses(all_lines, buses_df)
+    all_lines = clean_all_lines(all_lines)
 
     if not ext_buses.empty:
         for col in buses_df.columns:
@@ -734,6 +969,11 @@ def build_network(buses_df, transmission_lines, regional_lines,
         buses_df = pd.concat([buses_df, ext_buses[buses_df.columns]],
                              ignore_index=True)
 
+    
+    # Remove raw buses known to be invalid or to be replaced
+    buses_to_drop_from_raw = set(SAFE_REMOVE_BUSES) | set(BUS_REMAP.keys()) | {'UNNAMED'}
+    buses_df = remove_buses_from_buses_df(buses_df, buses_to_drop_from_raw)
+    
     # ------------------------------------------------------------------
     # 3. Determine bus voltage levels
     # ------------------------------------------------------------------
@@ -845,14 +1085,6 @@ def build_network(buses_df, transmission_lines, regional_lines,
                      length=line['length_m'] / 1000.0)
         line_count += 1
     
-    # Remove lines connected to UNNAMED buses
-    unnamed_lines = [l for l in network.lines.index 
-                     if network.lines.loc[l, 'bus0'] == 'UNNAMED' 
-                     or network.lines.loc[l, 'bus1'] == 'UNNAMED']
-    for l in unnamed_lines:
-        network.remove("Line", l)
-    if unnamed_lines:
-        print(f"  Removed {len(unnamed_lines)} lines with UNNAMED buses")
 
     print(f"  {line_count} lines added ({skipped} skipped)")
     
@@ -887,6 +1119,9 @@ def build_network(buses_df, transmission_lines, regional_lines,
                      r=0.005, x=0.05, s_nom=100,
                      length=5.0)
         print("  Added manual cable: Langesund - Brevik (underground)")
+        
+    # Build cleaned bus dataframe for generation assignment
+    buses_df_active = get_active_buses_df_for_generation(buses_df, network)
 
     # ------------------------------------------------------------------
     # 7. Add hydro generators
@@ -894,8 +1129,12 @@ def build_network(buses_df, transmission_lines, regional_lines,
     print("\nAdding hydro generators...")
     gen_count = 0
     for _, plant in hydro_df.iterrows():
-        bus, dist = find_nearest_bus(plant.get('x_utm'), plant.get('y_utm'),
-                                      buses_df)
+        bus, dist = find_nearest_bus(
+            plant.get('x_utm'),
+            plant.get('y_utm'),
+            buses_df_active
+            )
+        
         if bus is None:
             continue
         station_keys = [k for k in bus_registry if k[0] == bus]
@@ -911,11 +1150,36 @@ def build_network(buses_df, transmission_lines, regional_lines,
             gen_name = f"{gen_name}_{plant.get('kommune', '')}"
 
         network.add("Generator", gen_name, bus=pypsa_bus,
-                     p_nom=plant['capacity_mw'], carrier="hydro")
+             p_nom=plant['capacity_mw'], carrier="hydro",
+             marginal_cost=5)
         gen_count += 1
 
     print(f"  {gen_count} hydro generators "
           f"({hydro_df['capacity_mw'].sum():.0f} MW)")
+    
+    # ------------------------------------------------------------------
+    # 7B. Hardcoded hydro bus remapping
+    # ------------------------------------------------------------------
+    remap_count = 0
+
+    # Remap hydro attached to problem buses through bus-level remap
+    for gen_name in network.generators.index:
+        if not gen_name.startswith("HYDRO_"):
+            continue
+        old_bus = network.generators.loc[gen_name, 'bus']
+        if old_bus in BUS_REMAP:
+            new_bus = BUS_REMAP[old_bus]
+            if new_bus in network.buses.index:
+                network.generators.loc[gen_name, 'bus'] = new_bus
+                remap_count += 1
+
+    # Explicit hydro remap by generator name
+    for gen_name, new_bus in HYDRO_REMAP.items():
+        if remap_generator_bus(network, gen_name, new_bus):
+            remap_count += 1
+
+    if remap_count > 0:
+        print(f"  Remapped {remap_count} hydro generators to cleaned buses")
 
     # ------------------------------------------------------------------
     # 8. Add solar generators
@@ -923,8 +1187,11 @@ def build_network(buses_df, transmission_lines, regional_lines,
     if len(solar_df) > 0:
         print("\nAdding solar generators...")
         for _, plant in solar_df.iterrows():
-            bus, dist = find_nearest_bus(plant.get('x_utm'), plant.get('y_utm'),
-                                          buses_df)
+            bus, dist = find_nearest_bus(
+                plant.get('x_utm'),
+                plant.get('y_utm'),
+                buses_df_active
+                )
             if bus is None:
                 continue
             station_keys = [k for k in bus_registry if k[0] == bus]
@@ -935,10 +1202,40 @@ def build_network(buses_df, transmission_lines, regional_lines,
             else:
                 continue
             network.add("Generator", f"SOLAR_{plant['name']}",
-                         bus=pypsa_bus, p_nom=plant['capacity_mw'],
-                         carrier="solar")
+             bus=pypsa_bus, p_nom=plant['capacity_mw'],
+             carrier="solar", marginal_cost=0)
 
         print(f"  {solar_df['capacity_mw'].sum():.0f} MW solar")
+    
+    # ------------------------------------------------------------------
+    # 8B. Final bus cleanup before external grid
+    # ------------------------------------------------------------------
+    final_remove = [b for b in SAFE_REMOVE_BUSES if b in network.buses.index]
+    if final_remove:
+        remove_network_buses_and_components(network, final_remove)
+
+    # Remove buses replaced via BUS_REMAP if any survived
+    remapped_buses_present = [b for b in BUS_REMAP.keys() if b in network.buses.index]
+    if remapped_buses_present:
+        remove_network_buses_and_components(network, remapped_buses_present)
+
+    # Remove any leftover UNNAMED bus
+    if 'UNNAMED' in network.buses.index:
+        remove_network_buses_and_components(network, ['UNNAMED'])
+    
+    # ------------------------------------------------------------------
+    # 8C. Remove any remaining isolated buses before external grid
+    # ------------------------------------------------------------------
+    connected = (
+        set(network.lines['bus0']) | set(network.lines['bus1']) |
+        set(network.links['bus0']) | set(network.links['bus1'])
+        )
+    isolated_final = sorted(set(network.buses.index) - connected)
+
+    if isolated_final:
+        print(f"\nRemoving {len(isolated_final)} remaining isolated buses before external grid...")
+        print("  " + ", ".join(isolated_final))
+        remove_network_buses_and_components(network, isolated_final)
     
     # ------------------------------------------------------------------
     # 9. Add external grid connections
@@ -1033,6 +1330,11 @@ def inspect_network(network):
         print(f"    Sub-network {i+1}: {len(comp)} buses "
               f"(voltages: {sorted(voltages, reverse=True)})")
 
+    if len(components) == 1 and len(isolated) == 0:
+        print("\n  Topology status: OK - single connected network with no isolated buses")
+    else:
+        print("\n  Topology status: WARNING - cleanup still needed")
+    
     # External boundary buses
     ext_buses = [b for b in network.buses.index if b.startswith('EXT_')]
     if ext_buses:
@@ -1099,6 +1401,7 @@ def main():
 
     # --- Inspect ---
     inspect_network(network)
+    inspect_connected_components(network)
 
     # --- Export ---
     print("\n--- Exporting ---")

@@ -88,6 +88,11 @@ INDUSTRY_BUS_OVERRIDES = {
     },
 }
 
+KOMMUNE_BUS_OVERRIDES = {
+    4028: ['Flatin'],                    # Kviteseid
+    4030: ['SKRIMSDALEN', 'Einangsmoen'] # Nissedal
+}
+
 # ============================================================================
 # STEP 1: LOAD AND FILTER CONSUMPTION DATA
 # ============================================================================
@@ -146,6 +151,11 @@ def load_consumption_data():
 
     # Convert kWh to MW (energy in 1 hour: kWh/1000 = MWh = MW for 1h)
     df['mw'] = df['kwh'] / 1000.0
+    
+    n_negative = (df['mw'] < 0).sum()
+    if n_negative > 0:
+        print(f"  Clipping {n_negative} negative hourly load values to zero")
+        df.loc[df['mw'] < 0, 'mw'] = 0.0
 
     # Check timestamps
     n_hours = df['timestamp'].nunique()
@@ -273,7 +283,11 @@ def create_load_assignment(df_consumption, bus_metadata, network):
 
     # Process each kommune and group
     for knr, kname in TELEMARK_KOMMUNER.items():
-        buses = kommune_buses.get(knr, [])
+        if knr in KOMMUNE_BUS_OVERRIDES:
+            buses = [b for b in KOMMUNE_BUS_OVERRIDES[knr] if b in network_buses]
+        else:
+            buses = kommune_buses.get(knr, [])
+        
         if not buses:
             print(f"    WARNING: No buses for {kname} ({knr}) — load not assigned!")
             continue
