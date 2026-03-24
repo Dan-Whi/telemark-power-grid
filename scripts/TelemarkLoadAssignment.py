@@ -403,6 +403,42 @@ def add_loads_to_network(network, loads, timestamps):
     return network
 
 
+def apply_availability_profiles(network, timestamps):
+    """Apply hourly availability profiles to hydro and solar generators."""
+    print("\n  Applying availability profiles...")
+    
+    # Load profiles
+    hydro_profile = np.loadtxt(DATA_DIR / "hydro_availability.txt")
+    solar_profile = np.loadtxt(DATA_DIR / "solar_availability.txt")
+    
+    # Create DataFrames with correct index
+    ts_index = pd.DatetimeIndex(timestamps)
+    
+    # Apply to hydro generators
+    hydro_gens = network.generators[network.generators.carrier == 'hydro'].index
+    hydro_pmax = pd.DataFrame(index=ts_index)
+    for gen in hydro_gens:
+        hydro_pmax[gen] = hydro_profile
+    network.generators_t.p_max_pu = pd.concat(
+        [network.generators_t.p_max_pu, hydro_pmax], axis=1)
+    
+    # Apply to solar generators
+    solar_gens = network.generators[network.generators.carrier == 'solar'].index
+    solar_pmax = pd.DataFrame(index=ts_index)
+    for gen in solar_gens:
+        solar_pmax[gen] = solar_profile
+    network.generators_t.p_max_pu = pd.concat(
+        [network.generators_t.p_max_pu, solar_pmax], axis=1)
+    
+    hydro_cap = network.generators.loc[hydro_gens, 'p_nom'].sum()
+    solar_cap = network.generators.loc[solar_gens, 'p_nom'].sum()
+    print(f"    Hydro: {len(hydro_gens)} generators, {hydro_cap:.0f} MW, "
+          f"mean availability {hydro_profile.mean():.1%}")
+    print(f"    Solar: {len(solar_gens)} generators, {solar_cap:.0f} MW, "
+          f"mean availability {solar_profile.mean():.1%}")
+    print(f"    Max hydro output: {hydro_cap * hydro_profile.mean():.0f} MW avg, "
+          f"{hydro_cap * hydro_profile.mean() * 8784 / 1000:.0f} GWh/year")
+
 # ============================================================================
 # EXPORT
 # ============================================================================
@@ -451,6 +487,9 @@ def main():
 
     # --- Add to network ---
     network = add_loads_to_network(network, loads, timestamps)
+    
+    # --- Apply availability profiles ---
+    apply_availability_profiles(network, timestamps)
 
     # --- Export base case ---
     print("\n--- Exporting base case ---")
