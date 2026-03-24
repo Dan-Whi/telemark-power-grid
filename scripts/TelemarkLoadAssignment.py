@@ -4,7 +4,7 @@ Telemark Power Grid - Load Assignment
 ======================================
 Master Thesis Project
 
-PHASE 2: Load the network topology, assign loads from municipal
+Load the network topology, assign loads from municipal
 consumption data, and export the loaded network.
 
 Input:  telemark_pypsa_export/ (from TelemarkNetworkTopology.py)
@@ -30,9 +30,9 @@ from pathlib import Path
 
 warnings.filterwarnings('ignore')
 
-# 
+# --------------------------------------------------------------------------
 # CONFIGURATION
-# 
+# --------------------------------------------------------------------------
 
 DATA_DIR = Path.home() / "Documents" / "MasterThesis" / "Telemark_Model" / "data"
 NETWORK_DIR = Path.home() / "Documents" / "MasterThesis" / "Telemark_Model" / "telemark_pypsa_export"
@@ -93,9 +93,9 @@ KOMMUNE_BUS_OVERRIDES = {
     4030: ['SKRIMSDALEN', 'Einangsmoen'] # Nissedal
 }
 
-# ============================================================================
+# --------------------------------------------------------------------------
 # STEP 1: LOAD AND FILTER CONSUMPTION DATA
-# ============================================================================
+# --------------------------------------------------------------------------
 
 def load_consumption_data():
     """
@@ -211,9 +211,9 @@ def verify_consumption_data(df):
     return pivot
 
 
-# ============================================================================
+# --------------------------------------------------------------------------
 # STEP 2: MAP LOADS TO BUSES
-# ============================================================================
+# --------------------------------------------------------------------------
 
 def load_bus_kommune_mapping():
     """Load bus metadata to get kommune assignments."""
@@ -349,9 +349,9 @@ def create_load_assignment(df_consumption, bus_metadata, network):
     return loads, timestamps
 
 
-# ============================================================================
+# --------------------------------------------------------------------------
 # STEP 3: ADD LOADS TO NETWORK
-# ============================================================================
+# --------------------------------------------------------------------------
 
 def add_loads_to_network(network, loads, timestamps):
     """Add all load time series to the PyPSA network."""
@@ -439,9 +439,9 @@ def apply_availability_profiles(network, timestamps):
     print(f"    Max hydro output: {hydro_cap * hydro_profile.mean():.0f} MW avg, "
           f"{hydro_cap * hydro_profile.mean() * 8784 / 1000:.0f} GWh/year")
 
-# ============================================================================
+# --------------------------------------------------------------------------
 # EXPORT
-# ============================================================================
+# --------------------------------------------------------------------------
 
 def export_loaded_network(network, output_dir=OUTPUT_DIR):
     """Export the network with loads including time series."""
@@ -458,9 +458,9 @@ def export_loaded_network(network, output_dir=OUTPUT_DIR):
     print(f"  Loaded network exported to {output_dir}/")
 
 
-# ============================================================================
+# --------------------------------------------------------------------------
 # MAIN
-# ============================================================================
+# --------------------------------------------------------------------------
 
 def main():
     print("=" * 60)

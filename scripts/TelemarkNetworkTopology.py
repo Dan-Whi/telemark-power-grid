@@ -4,18 +4,12 @@ Telemark Power Grid - PyPSA Network Topology
 =============================================
 Master Thesis Project
 
-PHASE 1: Build and inspect the network topology.
+Build and inspect the network topology.
 - Buses from transformer stations
 - Lines from transmission (420/300 kV) and regional (132/66 kV) grids
 - Transformers connecting voltage levels at multi-voltage stations
-- Hydro and solar generators (capacity only, no dispatch)
+- Hydro and solar generators
 - External grid connections / power exchange
-- NO loads, NO slack bus, NO power flow
-
-Once the topology is verified, further scripts will handle:
-- Load assignment from municipal and regional consumption data
-- Scenario analysis (nuclear, expanded demand, etc.)
-- Power flow and OPF
 
 Coordinate system: EUREF89 UTM Zone 33 (EPSG:25833)
 
@@ -38,9 +32,9 @@ import matplotlib.lines as mlines
 
 warnings.filterwarnings('ignore')
 
-# ============================================================================
-# CONFIGURATION
-# ============================================================================
+# --------------------------------------------------------------------------
+### CONFIGURATION
+# --------------------------------------------------------------------------
 
 DATA_DIR = Path.home() / "Documents" / "MasterThesis" / "Telemark_Model" / "data"
 
@@ -64,7 +58,7 @@ MAX_SNAP_DISTANCE = 5000
 INCLUDE_SOLAR_PLANNED = False
 INCLUDE_SOLAR_APPROVED = True
 
-# Typical line parameters per voltage level (per km)
+# Line parameters per voltage level (per km)
 LINE_PARAMS = {
     420: {"r_per_km": 0.028, "x_per_km": 0.270, "s_nom": 1500},
     300: {"r_per_km": 0.035, "x_per_km": 0.290, "s_nom": 1000},
@@ -164,9 +158,9 @@ HYDRO_REMAP = {
 }
 
 
-# ============================================================================
+# --------------------------------------------------------------------------
 # SHAPEFILE PARSER
-# ============================================================================
+# --------------------------------------------------------------------------
 
 def read_shp(filepath):
     """Parse a .shp file. Returns list of geometry dicts."""
@@ -211,9 +205,9 @@ def read_shp(filepath):
     return records
 
 
-# ============================================================================
+# --------------------------------------------------------------------------
 # DATA LOADING
-# ============================================================================
+# --------------------------------------------------------------------------
 
 def parse_utm_geometry(geom_str):
     """Parse 'X: 191689.37, Y: 6561676.35, Z: NaN' into (x, y)."""
@@ -405,9 +399,9 @@ def load_kommune_boundaries(csv_path, shp_path):
     return df_telemark
 
 
-# ============================================================================
+# --------------------------------------------------------------------------
 # SPATIAL UTILITIES
-# ============================================================================
+# --------------------------------------------------------------------------
 
 def find_nearest_bus(x, y, buses_df, max_dist=None):
     """Find nearest bus to point (x, y). Returns (bus_id, distance_m)."""
@@ -466,9 +460,9 @@ def assign_kommune(x, y, kommune_df):
     return None, None
 
 
-# ============================================================================
+# --------------------------------------------------------------------------
 # NETWORK BUILDING
-# ============================================================================
+# --------------------------------------------------------------------------
 
 def create_buses(stations_df, kommune_df):
     """Create bus definitions from transformer stations."""
@@ -635,11 +629,9 @@ def identify_transformer_buses(buses_df):
     return trafo_list
 
 
-# ============================================================================
+# --------------------------------------------------------------------------
 # LINE SEGMENT MERGING
-# ============================================================================
-# Add this function BEFORE build_network() in your script.
-# Then call it from build_network() right after loading lines.
+# --------------------------------------------------------------------------
 
 def merge_line_segments(lines_df):
     """
@@ -1245,9 +1237,9 @@ def build_network(buses_df, transmission_lines, regional_lines,
     return network, buses_df, all_lines, bus_registry
 
 
-# ============================================================================
+# --------------------------------------------------------------------------
 # NETWORK INSPECTION
-# ============================================================================
+# --------------------------------------------------------------------------
 
 def inspect_network(network):
     """Print detailed topology summary."""
@@ -1359,9 +1351,9 @@ def export_network(network, buses_df, output_dir="telemark_pypsa_export"):
     print(f"  Bus metadata exported to {output_dir}/bus_metadata.csv")
 
 
-# ============================================================================
+# --------------------------------------------------------------------------
 # MAIN
-# ============================================================================
+# --------------------------------------------------------------------------
 
 def main():
     print("=" * 60)
@@ -1425,9 +1417,10 @@ def main():
 if __name__ == "__main__":
     network, buses, all_lines, bus_registry = main()
     
-# ============================================================================
+
+# --------------------------------------------------------------------------
 # GEOGRAPHIC PLOTTING
-# ============================================================================
+# --------------------------------------------------------------------------
 
 def utm33_to_latlon(x, y):
     """Convert EUREF89 UTM Zone 33N coordinates to WGS84 lat/lon."""
@@ -1461,194 +1454,308 @@ VOLTAGE_COLORS = {
 }
 VOLTAGE_WIDTHS = {420: 2.5, 300: 2.0, 145: 1.5, 132: 1.2, 66: 0.8}
 
-legend_elements = [
-    mlines.Line2D([], [], color=VOLTAGE_COLORS[420], linewidth=2.5, label='420 kV'),
-    mlines.Line2D([], [], color=VOLTAGE_COLORS[300], linewidth=2.0, label='300 kV'),
-    mlines.Line2D([], [], color=VOLTAGE_COLORS[132], linewidth=1.2, label='132 kV'),
-    mlines.Line2D([], [], color=VOLTAGE_COLORS[66], linewidth=0.8, label='66 kV'),
-    mlines.Line2D([], [], marker='s', color='w', markerfacecolor='#212121',
-                  markersize=5, label='Transformer station'),
-    mlines.Line2D([], [], marker='o', color='w', markerfacecolor='#00ACC1',
-                  markeredgecolor='#006064', markersize=6, label='Hydro plant'),
-]
 
-# --- Convert stations to lat/lon ---
-station_pts = []
-for _, row in buses.iterrows():
-    if pd.notna(row.get('x_utm')) and pd.notna(row.get('y_utm')):
-        lat, lon = utm33_to_latlon(row['x_utm'], row['y_utm'])
-        station_pts.append({'name': row['name'], 'lat': lat, 'lon': lon})
+def get_bus_coords(network, buses_df):
+    """Build lat/lon lookup for all buses from the buses DataFrame."""
+    bus_latlon = {}
 
-# --- Convert lines to lat/lon ---
-line_pts = []
-for _, row in all_lines.iterrows():
-    geom = row.get('geometry_points', [])
-    if geom and len(geom) > 1:
-        lls = [utm33_to_latlon(p[0], p[1]) for p in geom]
-        line_pts.append({
-            'name': row['name'], 'voltage': row['voltage_kv'],
-            'lats': [ll[0] for ll in lls], 'lons': [ll[1] for ll in lls],
-        })
+    # Internal buses — from buses_df with UTM coordinates
+    for _, row in buses_df.iterrows():
+        if pd.notna(row.get('x_utm')) and pd.notna(row.get('y_utm')):
+            lat, lon = utm33_to_latlon(row['x_utm'], row['y_utm'])
+            bus_name = row.get('bus_id', row.get('name', ''))
+            bus_latlon[bus_name] = (lat, lon)
 
-# --- Convert hydro to lat/lon ---
-hydro_csv = []
-with open(HYDRO_CSV, 'r', encoding='utf-8-sig') as f:
-    for row in csv.DictReader(f):
-        try:
-            mw = float(row.get('ytelse_MW', 0))
-        except ValueError:
-            mw = 0
-        if row.get('status', '') == 'Drift':
-            hydro_csv.append({'name': row.get('vannkrv', '').strip(), 'mw': mw})
-hydro_geoms = read_shp(HYDRO_SHP)
-hydro_pts = []
-for i, attrs in enumerate(hydro_csv):
-    if i < len(hydro_geoms) and hydro_geoms[i] is not None:
-        lat, lon = utm33_to_latlon(hydro_geoms[i]['x'], hydro_geoms[i]['y'])
-        hydro_pts.append({**attrs, 'lat': lat, 'lon': lon})
+            # Also map voltage sub-buses to same location
+            for suffix in ['_420', '_300', '_145', '_132', '_66']:
+                sub_name = bus_name + suffix
+                if sub_name in network.buses.index:
+                    bus_latlon[sub_name] = (lat, lon)
 
-# --- Convert kommune boundaries to lat/lon ---
-kommune_csv_raw = []
-with open(KOMMUNE_CSV, 'r', encoding='utf-8-sig') as f:
-    for row in csv.DictReader(f):
-        kommune_csv_raw.append({
-            'name': row.get('kommune', '').strip(),
-            'fylke_nr': row.get('fyNr', '').strip()
-        })
-kommune_geoms = read_shp(KOMMUNE_SHP)
-kommune_polys = []
-for i, attrs in enumerate(kommune_csv_raw):
-    if attrs['fylke_nr'] == '40' and i < len(kommune_geoms) and kommune_geoms[i] is not None:
-        lls = [utm33_to_latlon(p[0], p[1]) for p in kommune_geoms[i]['points']]
-        kommune_polys.append({
-            'name': attrs['name'],
-            'lats': [ll[0] for ll in lls],
-            'lons': [ll[1] for ll in lls],
-        })
+    # External buses — derive from connected line endpoints
+    for bus in network.buses.index:
+        if bus not in bus_latlon and bus.startswith('EXT_'):
+            # Find a line connected to this bus
+            connected = network.lines[
+                (network.lines.bus0 == bus) | (network.lines.bus1 == bus)]
+            if len(connected) > 0:
+                line = connected.iloc[0]
+                other_bus = line.bus1 if line.bus0 == bus else line.bus0
+                if other_bus in bus_latlon:
+                    # Place external bus slightly offset from the internal bus
+                    lat, lon = bus_latlon[other_bus]
+                    bus_latlon[bus] = (lat + 0.02, lon + 0.02)
 
-# ========================
-# PLOT 1: Full overview
-# ========================
-print("Plotting full network overview...")
-fig, ax = plt.subplots(1, 1, figsize=(14, 16))
-ax.set_facecolor('#FAFAFA')
+    return bus_latlon
 
-for km in kommune_polys:
-    ax.fill(km['lons'], km['lats'], color='#E8E8E8',
-            edgecolor='#B0B0B0', linewidth=0.5, zorder=1)
-    ax.text(np.mean(km['lons']), np.mean(km['lats']), km['name'],
-            fontsize=6, ha='center', va='center', color='#888888',
-            fontstyle='italic', zorder=2)
 
-for line in line_pts:
-    v = line['voltage']
-    ax.plot(line['lons'], line['lats'],
-            color=VOLTAGE_COLORS.get(v, '#999999'),
-            linewidth=VOLTAGE_WIDTHS.get(v, 1.0),
-            alpha=0.8, zorder=3, solid_capstyle='round')
+def get_line_voltage(network, line_name):
+    """Determine voltage level from line s_nom."""
+    s_nom = network.lines.loc[line_name, 's_nom']
+    voltage_map = {1500: 420, 1000: 300, 300: 145, 280: 132, 100: 66}
+    return voltage_map.get(int(s_nom), 132)
 
-for p in hydro_pts:
-    size = max(3, min(50, p['mw'] * 0.12))
-    ax.scatter(p['lon'], p['lat'], s=size, c='#00ACC1',
-               edgecolors='#006064', linewidths=0.3, alpha=0.7, zorder=4)
 
-for p in hydro_pts:
-    if p['mw'] >= 50:
-        ax.annotate(p['name'] + "\n" + str(int(p['mw'])) + " MW",
-                    (p['lon'], p['lat']),
-                    fontsize=5.5, fontweight='bold', color='#006064',
-                    textcoords='offset points', xytext=(6, 4), zorder=6)
+def plot_network_map(network, buses_df, hydro_csv_path, hydro_shp_path,
+                     kommune_csv_path, kommune_shp_path):
+    """Plot clean network maps using bus-to-bus connections."""
 
-for st in station_pts:
-    ax.plot(st['lon'], st['lat'], 's', color='#212121', markersize=4,
-            markeredgecolor='white', markeredgewidth=0.3, zorder=5)
+    bus_latlon = get_bus_coords(network, buses_df)
 
-major_stations = [
-    'Rød', 'Porsgrunn', 'Bamble', 'Grenland', 'Tokke', 'Vinje',
-    'Songa', 'Kjela', 'Rjukan', 'Vemorktoppen', 'Flatin', 'Hauen',
-    'Nordagutu', 'Eidsborg', 'Mår', 'Hjartdøla', 'Einangsmoen', 'Drangedal',
-]
-for st in station_pts:
-    if st['name'] in major_stations:
-        ax.annotate(st['name'], (st['lon'], st['lat']),
-                    fontsize=6, fontweight='bold', color='#212121',
-                    textcoords='offset points', xytext=(5, -6),
-                    bbox=dict(boxstyle='round,pad=0.15', facecolor='white',
-                              edgecolor='none', alpha=0.8), zorder=7)
+    # --- Load hydro plants ---
+    hydro_csv = []
+    with open(hydro_csv_path, 'r', encoding='utf-8-sig') as f:
+        for row in csv.DictReader(f):
+            try:
+                mw = float(row.get('ytelse_MW', 0))
+            except ValueError:
+                mw = 0
+            if row.get('status', '') == 'Drift' and mw > 0:
+                hydro_csv.append({'name': row.get('vannkrv', '').strip(), 'mw': mw})
+    hydro_geoms = read_shp(hydro_shp_path)
+    hydro_pts = []
+    for i, attrs in enumerate(hydro_csv):
+        if i < len(hydro_geoms) and hydro_geoms[i] is not None:
+            lat, lon = utm33_to_latlon(hydro_geoms[i]['x'], hydro_geoms[i]['y'])
+            hydro_pts.append({**attrs, 'lat': lat, 'lon': lon})
 
-ax.legend(handles=legend_elements, loc='lower left', fontsize=8,
-          framealpha=0.95, edgecolor='#CCCCCC', title='Voltage levels',
-          title_fontsize=9)
-ax.set_xlabel('Longitude', fontsize=10)
-ax.set_ylabel('Latitude', fontsize=10)
-ax.set_title('Telemark Power Grid — Network Topology\n'
-             '420/300 kV transmission + 132/66 kV regional grid',
-             fontsize=13, fontweight='bold', pad=12)
-ax.tick_params(labelsize=8)
-ax.set_aspect(1.8)
-plt.tight_layout()
-plt.savefig('telemark_grid_map.png', dpi=200, bbox_inches='tight',
-            facecolor='white')
-print("  Saved: telemark_grid_map.png")
-plt.show()
+    # --- Load kommune boundaries ---
+    kommune_csv_raw = []
+    with open(kommune_csv_path, 'r', encoding='utf-8-sig') as f:
+        for row in csv.DictReader(f):
+            kommune_csv_raw.append({
+                'name': row.get('kommune', '').strip(),
+                'fylke_nr': row.get('fyNr', '').strip()
+            })
+    kommune_geoms = read_shp(kommune_shp_path)
+    kommune_polys = []
+    for i, attrs in enumerate(kommune_csv_raw):
+        if attrs['fylke_nr'] == '40' and i < len(kommune_geoms) and kommune_geoms[i] is not None:
+            lls = [utm33_to_latlon(p[0], p[1]) for p in kommune_geoms[i]['points']]
+            kommune_polys.append({
+                'name': attrs['name'],
+                'lats': [ll[0] for ll in lls],
+                'lons': [ll[1] for ll in lls],
+            })
 
-# ========================
-# PLOT 2: Grenland zoom
-# ========================
-print("Plotting Grenland area zoom...")
-fig2, ax2 = plt.subplots(1, 1, figsize=(12, 10))
-ax2.set_facecolor('#FAFAFA')
+    # --- Build line segments from PyPSA network (bus-to-bus) ---
+    network_lines = []
+    for line_name in network.lines.index:
+        bus0 = network.lines.loc[line_name, 'bus0']
+        bus1 = network.lines.loc[line_name, 'bus1']
+        if bus0 in bus_latlon and bus1 in bus_latlon:
+            v = get_line_voltage(network, line_name)
+            lat0, lon0 = bus_latlon[bus0]
+            lat1, lon1 = bus_latlon[bus1]
+            network_lines.append({
+                'name': line_name, 'voltage': v,
+                'lats': [lat0, lat1], 'lons': [lon0, lon1],
+            })
 
-lat_min, lat_max = 59.0, 59.22
-lon_min, lon_max = 9.35, 9.80
+    # --- Build transformer links ---
+    link_lines = []
+    for link_name in network.links.index:
+        bus0 = network.links.loc[link_name, 'bus0']
+        bus1 = network.links.loc[link_name, 'bus1']
+        if bus0 in bus_latlon and bus1 in bus_latlon:
+            lat0, lon0 = bus_latlon[bus0]
+            lat1, lon1 = bus_latlon[bus1]
+            link_lines.append({
+                'name': link_name,
+                'lats': [lat0, lat1], 'lons': [lon0, lon1],
+            })
 
-for km in kommune_polys:
-    ax2.fill(km['lons'], km['lats'], color='#E8E8E8',
-             edgecolor='#B0B0B0', linewidth=0.5, zorder=1)
+    # --- Legend ---
+    legend_elements = [
+        mlines.Line2D([], [], color=VOLTAGE_COLORS[420], linewidth=2.5, label='420 kV'),
+        mlines.Line2D([], [], color=VOLTAGE_COLORS[300], linewidth=2.0, label='300 kV'),
+        mlines.Line2D([], [], color=VOLTAGE_COLORS[132], linewidth=1.2, label='132 kV'),
+        mlines.Line2D([], [], color=VOLTAGE_COLORS[66], linewidth=0.8, label='66 kV'),
+        mlines.Line2D([], [], marker='s', color='w', markerfacecolor='#212121',
+                      markersize=5, label='Transformer station'),
+        mlines.Line2D([], [], marker='o', color='w', markerfacecolor='#00ACC1',
+                      markeredgecolor='#006064', markersize=6, label='Hydro plant'),
+    ]
 
-for line in line_pts:
-    v = line['voltage']
-    ax2.plot(line['lons'], line['lats'],
-             color=VOLTAGE_COLORS.get(v, '#999999'),
-             linewidth=VOLTAGE_WIDTHS.get(v, 1.0) * 1.5,
-             alpha=0.8, zorder=3, solid_capstyle='round')
+    # ========================
+    # PLOT 1: Full overview
+    # ========================
+    print("Plotting full network overview...")
+    fig, ax = plt.subplots(1, 1, figsize=(14, 16))
+    ax.set_facecolor('#FAFAFA')
 
-for p in hydro_pts:
-    if lat_min <= p['lat'] <= lat_max and lon_min <= p['lon'] <= lon_max:
-        size = max(8, min(80, p['mw'] * 0.3))
-        ax2.scatter(p['lon'], p['lat'], s=size, c='#00ACC1',
-                    edgecolors='#006064', linewidths=0.5, alpha=0.8, zorder=4)
-        if p['mw'] >= 5:
-            ax2.annotate(p['name'] + " (" + str(int(p['mw'])) + " MW)",
-                         (p['lon'], p['lat']), fontsize=6, color='#006064',
-                         textcoords='offset points', xytext=(5, 4), zorder=6)
+    # Kommune boundaries
+    for km in kommune_polys:
+        ax.fill(km['lons'], km['lats'], color='#E8E8E8',
+                edgecolor='#B0B0B0', linewidth=0.5, zorder=1)
+        ax.text(np.mean(km['lons']), np.mean(km['lats']), km['name'],
+                fontsize=6, ha='center', va='center', color='#888888',
+                fontstyle='italic', zorder=2)
 
-for st in station_pts:
-    if lat_min <= st['lat'] <= lat_max and lon_min <= st['lon'] <= lon_max:
-        ax2.plot(st['lon'], st['lat'], 's', color='#212121', markersize=6,
-                 markeredgecolor='white', markeredgewidth=0.4, zorder=5)
-        ax2.annotate(st['name'], (st['lon'], st['lat']),
-                     fontsize=6.5, fontweight='bold', color='#333333',
-                     textcoords='offset points', xytext=(5, -5),
-                     bbox=dict(boxstyle='round,pad=0.15', facecolor='white',
-                               edgecolor='#CCCCCC', alpha=0.85), zorder=7)
+    # Network lines (bus-to-bus straight lines)
+    for line in network_lines:
+        v = line['voltage']
+        ax.plot(line['lons'], line['lats'],
+                color=VOLTAGE_COLORS.get(v, '#999999'),
+                linewidth=VOLTAGE_WIDTHS.get(v, 1.0),
+                alpha=0.8, zorder=3, solid_capstyle='round')
 
-ax2.set_xlim(lon_min, lon_max)
-ax2.set_ylim(lat_min, lat_max)
-ax2.set_xlabel('Longitude', fontsize=10)
-ax2.set_ylabel('Latitude', fontsize=10)
-ax2.set_title('Grenland Area — Detailed View\n'
-              'Porsgrunn / Skien / Bamble',
-              fontsize=13, fontweight='bold', pad=12)
-ax2.legend(handles=legend_elements, loc='upper right', fontsize=8,
-           framealpha=0.95, edgecolor='#CCCCCC')
-ax2.tick_params(labelsize=8)
-ax2.set_aspect(1.8)
-plt.tight_layout()
-plt.savefig('telemark_grid_grenland_zoom.png', dpi=200, bbox_inches='tight',
-            facecolor='white')
-print("  Saved: telemark_grid_grenland_zoom.png")
-plt.show()
+    # Transformer links (dashed grey)
+    for link in link_lines:
+        ax.plot(link['lons'], link['lats'],
+                color='#666666', linewidth=0.8, linestyle='--',
+                alpha=0.5, zorder=3)
+
+    # Hydro plants
+    for p in hydro_pts:
+        size = max(3, min(50, p['mw'] * 0.12))
+        ax.scatter(p['lon'], p['lat'], s=size, c='#00ACC1',
+                   edgecolors='#006064', linewidths=0.3, alpha=0.7, zorder=4)
+
+    for p in hydro_pts:
+        if p['mw'] >= 50:
+            ax.annotate(p['name'] + "\n" + str(int(p['mw'])) + " MW",
+                        (p['lon'], p['lat']),
+                        fontsize=5.5, fontweight='bold', color='#006064',
+                        textcoords='offset points', xytext=(6, 4), zorder=6)
+
+    # Stations (only internal, not EXT_)
+    for bus, (lat, lon) in bus_latlon.items():
+        if not bus.startswith('EXT_'):
+            # Strip voltage suffix for display
+            display_name = re.sub(r'_(420|300|145|132|66)$', '', bus)
+            ax.plot(lon, lat, 's', color='#212121', markersize=4,
+                    markeredgecolor='white', markeredgewidth=0.3, zorder=5)
+
+    # Label major stations
+    major_stations = [
+        'Rød', 'Porsgrunn', 'Bamble', 'Grenland', 'Tokke', 'Vinje',
+        'Songa', 'Kjela', 'Rjukan', 'Vemorktoppen', 'Flatin', 'Hauen',
+        'Nordagutu', 'Eidsborg', 'Hjartdøla', 'Einangsmoen',
+        'Herøy', 'Brevik', 'Sørtveit', 'TINNESGATA',
+    ]
+    labeled = set()
+    for bus, (lat, lon) in bus_latlon.items():
+        if bus.startswith('EXT_'):
+            continue
+        display_name = re.sub(r'_(420|300|145|132|66)$', '', bus)
+        if display_name in major_stations and display_name not in labeled:
+            labeled.add(display_name)
+            ax.annotate(display_name, (lon, lat),
+                        fontsize=6, fontweight='bold', color='#212121',
+                        textcoords='offset points', xytext=(5, -6),
+                        bbox=dict(boxstyle='round,pad=0.15', facecolor='white',
+                                  edgecolor='none', alpha=0.8), zorder=7)
+
+    # External bus markers (small triangles)
+    for bus, (lat, lon) in bus_latlon.items():
+        if bus.startswith('EXT_'):
+            ax.plot(lon, lat, '^', color='#FF5722', markersize=4,
+                    markeredgecolor='white', markeredgewidth=0.3,
+                    alpha=0.6, zorder=5)
+
+    ax.legend(handles=legend_elements, loc='lower left', fontsize=8,
+              framealpha=0.95, edgecolor='#CCCCCC', title='Voltage levels',
+              title_fontsize=9)
+    ax.set_xlabel('Longitude', fontsize=10)
+    ax.set_ylabel('Latitude', fontsize=10)
+    ax.set_title('Telemark Power Grid — Network Topology\n'
+                 '420/300 kV transmission + 132/66 kV regional grid',
+                 fontsize=13, fontweight='bold', pad=12)
+    ax.tick_params(labelsize=8)
+    ax.set_aspect(1.8)
+    plt.tight_layout()
+    plt.savefig('telemark_grid_map.png', dpi=200, bbox_inches='tight',
+                facecolor='white')
+    print("  Saved: telemark_grid_map.png")
+    plt.show()
+
+    # ========================
+    # PLOT 2: Grenland zoom
+    # ========================
+    print("Plotting Grenland area zoom...")
+    fig2, ax2 = plt.subplots(1, 1, figsize=(12, 10))
+    ax2.set_facecolor('#FAFAFA')
+
+    lat_min, lat_max = 59.0, 59.25
+    lon_min, lon_max = 9.35, 9.85
+
+    # Kommune boundaries
+    for km in kommune_polys:
+        ax2.fill(km['lons'], km['lats'], color='#E8E8E8',
+                 edgecolor='#B0B0B0', linewidth=0.5, zorder=1)
+
+    # Lines
+    for line in network_lines:
+        v = line['voltage']
+        ax2.plot(line['lons'], line['lats'],
+                 color=VOLTAGE_COLORS.get(v, '#999999'),
+                 linewidth=VOLTAGE_WIDTHS.get(v, 1.0) * 1.5,
+                 alpha=0.8, zorder=3, solid_capstyle='round')
+
+    # Transformer links
+    for link in link_lines:
+        ax2.plot(link['lons'], link['lats'],
+                 color='#666666', linewidth=1.0, linestyle='--',
+                 alpha=0.5, zorder=3)
+
+    # Hydro in area
+    for p in hydro_pts:
+        if lat_min <= p['lat'] <= lat_max and lon_min <= p['lon'] <= lon_max:
+            size = max(8, min(80, p['mw'] * 0.3))
+            ax2.scatter(p['lon'], p['lat'], s=size, c='#00ACC1',
+                        edgecolors='#006064', linewidths=0.5, alpha=0.8, zorder=4)
+            if p['mw'] >= 5:
+                ax2.annotate(p['name'] + " (" + str(int(p['mw'])) + " MW)",
+                             (p['lon'], p['lat']), fontsize=6, color='#006064',
+                             textcoords='offset points', xytext=(5, 4), zorder=6)
+
+    # All stations in area
+    labeled_zoom = set()
+    for bus, (lat, lon) in bus_latlon.items():
+        if lat_min <= lat <= lat_max and lon_min <= lon <= lon_max:
+            if bus.startswith('EXT_'):
+                ax2.plot(lon, lat, '^', color='#FF5722', markersize=6,
+                         markeredgecolor='white', markeredgewidth=0.4, zorder=5)
+                ax2.annotate(bus.replace('EXT_', '(ext) '), (lon, lat),
+                             fontsize=5.5, color='#FF5722',
+                             textcoords='offset points', xytext=(5, -5),
+                             zorder=7)
+            else:
+                ax2.plot(lon, lat, 's', color='#212121', markersize=6,
+                         markeredgecolor='white', markeredgewidth=0.4, zorder=5)
+                display_name = re.sub(r'_(420|300|145|132|66)$', '', bus)
+                if display_name not in labeled_zoom:
+                    labeled_zoom.add(display_name)
+                    ax2.annotate(display_name, (lon, lat),
+                                 fontsize=6.5, fontweight='bold', color='#333333',
+                                 textcoords='offset points', xytext=(5, -5),
+                                 bbox=dict(boxstyle='round,pad=0.15',
+                                           facecolor='white',
+                                           edgecolor='#CCCCCC', alpha=0.85),
+                                 zorder=7)
+
+    ax2.set_xlim(lon_min, lon_max)
+    ax2.set_ylim(lat_min, lat_max)
+    ax2.set_xlabel('Longitude', fontsize=10)
+    ax2.set_ylabel('Latitude', fontsize=10)
+    ax2.set_title('Grenland Area — Detailed View\n'
+                  'Porsgrunn / Skien / Bamble',
+                  fontsize=13, fontweight='bold', pad=12)
+    ax2.legend(handles=legend_elements, loc='upper right', fontsize=8,
+               framealpha=0.95, edgecolor='#CCCCCC')
+    ax2.tick_params(labelsize=8)
+    ax2.set_aspect(1.8)
+    plt.tight_layout()
+    plt.savefig('telemark_grid_grenland_zoom.png', dpi=200, bbox_inches='tight',
+                facecolor='white')
+    print("  Saved: telemark_grid_grenland_zoom.png")
+    plt.show()
+
+
+# --- Run the plots ---
+plot_network_map(network, buses, HYDRO_CSV, HYDRO_SHP, KOMMUNE_CSV, KOMMUNE_SHP)
+
 
 
 

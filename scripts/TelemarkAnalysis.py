@@ -4,7 +4,7 @@ Telemark Power Grid - Analysis
 ===============================
 Master Thesis Project
 
-PHASE 4: Run linear OPF on all scenarios and produce comparative analysis.
+Run linear OPF on all scenarios and produce comparative analysis.
 
 Analyses:
   1. Optimal dispatch (generator output per hour)
