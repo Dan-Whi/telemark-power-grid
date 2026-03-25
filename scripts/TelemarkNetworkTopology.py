@@ -59,6 +59,9 @@ INCLUDE_SOLAR_PLANNED = False
 INCLUDE_SOLAR_APPROVED = True
 
 # Line parameters per voltage level (per km)
+# 37 38
+# 18/481 
+# 035 ohm/km duplex linjer
 LINE_PARAMS = {
     420: {"r_per_km": 0.028, "x_per_km": 0.270, "s_nom": 1500},
     300: {"r_per_km": 0.035, "x_per_km": 0.290, "s_nom": 1000},
@@ -67,7 +70,11 @@ LINE_PARAMS = {
     66:  {"r_per_km": 0.120, "x_per_km": 0.380, "s_nom": 100},
 }
 
-# Transformer link capacities between voltage levels (MVA)
+#3000A 420kv
+#1500A 300kV
+
+# Transformer link capacities between voltage levels (MVA)MVA
+# 420 1000 MVA
 TRANSFORMER_CAPACITY = {
     (420, 300): 600,
     (420, 132): 400,
@@ -1677,7 +1684,7 @@ def plot_network_map(network, buses_df, hydro_csv_path, hydro_shp_path,
     fig2, ax2 = plt.subplots(1, 1, figsize=(12, 10))
     ax2.set_facecolor('#FAFAFA')
 
-    lat_min, lat_max = 59.0, 59.25
+    lat_min, lat_max = 59.0, 59.30
     lon_min, lon_max = 9.35, 9.85
 
     # Kommune boundaries

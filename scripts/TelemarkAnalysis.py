@@ -31,9 +31,9 @@ from pathlib import Path
 
 warnings.filterwarnings('ignore')
 
-# ============================================================================
+# --------------------------------------------------------------------------
 # CONFIGURATION
-# ============================================================================
+# --------------------------------------------------------------------------
 
 BASE_DIR = Path.home() / "Documents" / "MasterThesis" / "Telemark_Model"
 SCENARIOS_DIR = BASE_DIR / "scenarios"
@@ -51,10 +51,18 @@ os.makedirs(RESULTS_DIR, exist_ok=True)
 os.makedirs(RESULTS_DIR / "plots", exist_ok=True)
 os.makedirs(RESULTS_DIR / "tables", exist_ok=True)
 
+# from TelemarkBusPiePlot import (
+#     plot_bus_pie_map,
+#     find_peak_demand_hour,
+#     find_peak_import_hour,
+#     find_peak_nuclear_hour,
+# )
 
-# ============================================================================
+from TelemarkBusPiePlot import plot_bus_pie_map
+
+# --------------------------------------------------------------------------
 # LOAD SCENARIOS
-# ============================================================================
+# --------------------------------------------------------------------------
 
 def load_scenario(name):
     """Load a scenario network from its export folder."""
@@ -80,9 +88,9 @@ def load_all_scenarios():
     return scenarios
 
 
-# ============================================================================
+# --------------------------------------------------------------------------
 # RUN LINEAR OPF
-# ============================================================================
+# --------------------------------------------------------------------------
 
 def add_load_shedding(network, p_nom=1e4, marginal_cost=1e4):
     """
@@ -184,9 +192,9 @@ def run_lopf(network, scenario_name):
         print("    No load shedding used")
 
 
-# ============================================================================
+# --------------------------------------------------------------------------
 # ANALYSIS 1: DISPATCH SUMMARY
-# ============================================================================
+# --------------------------------------------------------------------------
 
 def analyze_dispatch(network, scenario_name):
     """Analyze generator dispatch patterns."""
@@ -220,9 +228,9 @@ def analyze_dispatch(network, scenario_name):
     return dispatch_by_carrier
 
 
-# ============================================================================
+# --------------------------------------------------------------------------
 # ANALYSIS 2: LINE LOADING
-# ============================================================================
+# --------------------------------------------------------------------------
 
 def analyze_line_loading(network, scenario_name):
     """Analyze line utilization and congestion."""
@@ -266,9 +274,9 @@ def analyze_line_loading(network, scenario_name):
     return line_stats, loading
 
 
-# ============================================================================
+# --------------------------------------------------------------------------
 # ANALYSIS 3: IMPORT/EXPORT BALANCE
-# ============================================================================
+# --------------------------------------------------------------------------
 
 def analyze_import_export(network, scenario_name):
     """Analyze external grid dependency (import/export)."""
@@ -311,9 +319,9 @@ def analyze_import_export(network, scenario_name):
     }
 
 
-# ============================================================================
+# --------------------------------------------------------------------------
 # ANALYSIS 4: BOTTLENECK IDENTIFICATION
-# ============================================================================
+# --------------------------------------------------------------------------
 
 def identify_bottlenecks(line_stats, scenario_name, threshold_pct=80):
     """Identify lines that constrain the system."""
@@ -338,149 +346,99 @@ def identify_bottlenecks(line_stats, scenario_name, threshold_pct=80):
     return bottlenecks
 
 
-# ============================================================================
-# PLOTTING
-# ============================================================================
+# --------------------------------------------------------------------------
+# HOURLY RESULTS EXPORT
+# --------------------------------------------------------------------------
 
-def plot_dispatch_comparison(dispatch_results):
-    """Plot dispatch stacked area for each scenario."""
-    fig, axes = plt.subplots(2, 2, figsize=(16, 10), sharex=True)
+# for scenario_name
 
-    carrier_colors = {
-        'hydro': '#1976D2',
-        'solar': '#FFC107',
-        'nuclear': '#E91E63',
-        'external_grid': '#78909C',
-    }
-
-    for ax, (scenario, dispatch) in zip(axes.flat, dispatch_results.items()):
-        label = SCENARIO_NAMES.get(scenario, scenario)
-
-        # Order: hydro, nuclear, solar, external
-        order = ['hydro', 'nuclear', 'solar', 'external_grid']
-        available = [c for c in order if c in dispatch.columns]
-
-        ax.stackplot(dispatch.index, *[dispatch[c].values for c in available],
-                     labels=available,
-                     colors=[carrier_colors.get(c, '#999') for c in available],
-                     alpha=0.8)
-        ax.set_title(label, fontsize=11, fontweight='bold')
-        ax.set_ylabel('MW')
-        ax.legend(loc='upper right', fontsize=7)
-        ax.set_ylim(bottom=0)
-
-    axes[1, 0].set_xlabel('Time')
-    axes[1, 1].set_xlabel('Time')
-    for ax in axes.flat:
-        ax.xaxis.set_major_locator(mdates.MonthLocator(interval=2))
-        ax.xaxis.set_major_formatter(mdates.DateFormatter('%b'))
-
-    fig.suptitle('Generator dispatch by scenario', fontsize=14, fontweight='bold')
-    plt.tight_layout()
-    plt.savefig(RESULTS_DIR / "plots" / "dispatch_comparison.png",
-                dpi=200, bbox_inches='tight')
-    print("  Saved: dispatch_comparison.png")
-    plt.show()
+# Define Grenland area buses (industrial core)
+GRENLAND_BUSES = [
+    'Herøy_132', 'Herøy_300', 'Porsgrunn_132', 'Porsgrunn_300',
+    'Grenland_132', 'Grenland_420', 'Rød_132', 'Rød_300', 'Rød_420',
+    'Bamble', 'Brevik', 'Brevik_24kV', 'Langesund', 'Myrene',
+    'RØNNINGEN_TRANSFORMATORSTASJON',
+]
 
 
-def plot_line_loading_comparison(loading_results):
-    """Plot top loaded lines across scenarios."""
-    fig, axes = plt.subplots(2, 2, figsize=(16, 10))
+def extract_hourly_results(network, scenario_name):
+    """Extract hourly dispatch results from a solved network."""
+    snapshots = network.snapshots
 
-    for ax, (scenario, (line_stats, _)) in zip(axes.flat, loading_results.items()):
-        label = SCENARIO_NAMES.get(scenario, scenario)
-        top = line_stats.nlargest(15, 'max_loading_pct')
+    # Generator dispatch by carrier
+    gen_p = network.generators_t.p
+    carriers = network.generators.carrier
 
-        colors = ['#D32F2F' if x > 100 else '#FF9800' if x > 80 else '#4CAF50'
-                  for x in top['max_loading_pct']]
-        ax.barh(range(len(top)), top['max_loading_pct'], color=colors)
-        ax.set_yticks(range(len(top)))
-        ax.set_yticklabels([n[:30] for n in top.index], fontsize=7)
-        ax.axvline(100, color='red', linewidth=0.8, linestyle='--', alpha=0.7)
-        ax.axvline(80, color='orange', linewidth=0.8, linestyle='--', alpha=0.7)
-        ax.set_xlabel('Max loading (%)')
-        ax.set_title(label, fontsize=11, fontweight='bold')
-        ax.invert_yaxis()
+    hydro_gens = carriers[carriers == 'hydro'].index
+    solar_gens = carriers[carriers == 'solar'].index
+    nuclear_gens = carriers[carriers == 'nuclear'].index
+    ext_gens = carriers[carriers == 'external_grid'].index
+    shed_gens = carriers[carriers == 'load_shedding'].index
 
-    fig.suptitle('Top 15 most loaded lines by scenario', fontsize=14, fontweight='bold')
-    plt.tight_layout()
-    plt.savefig(RESULTS_DIR / "plots" / "line_loading_comparison.png",
-                dpi=200, bbox_inches='tight')
-    print("  Saved: line_loading_comparison.png")
-    plt.show()
+    hydro_mw = gen_p[hydro_gens].sum(axis=1) if len(hydro_gens) > 0 else pd.Series(0, index=snapshots)
+    solar_mw = gen_p[solar_gens].sum(axis=1) if len(solar_gens) > 0 else pd.Series(0, index=snapshots)
+    nuclear_mw = gen_p[nuclear_gens].sum(axis=1) if len(nuclear_gens) > 0 else pd.Series(0, index=snapshots)
+    ext_mw = gen_p[ext_gens].sum(axis=1) if len(ext_gens) > 0 else pd.Series(0, index=snapshots)
+    shed_mw = gen_p[shed_gens].sum(axis=1) if len(shed_gens) > 0 else pd.Series(0, index=snapshots)
 
+    # Total demand
+    if not network.loads_t.p_set.empty:
+        total_demand = network.loads_t.p_set.sum(axis=1)
+    else:
+        total_demand = network.loads.p_set.sum() * pd.Series(1, index=snapshots)
 
-def plot_import_export_comparison(ie_results):
-    """Plot import/export balance across scenarios."""
-    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(14, 5))
+    # Import/export separation
+    import_mw = ext_mw.clip(lower=0)
+    export_mw = (-ext_mw).clip(lower=0)
 
-    scenarios = list(ie_results.keys())
-    labels = [SCENARIO_NAMES.get(s, s) for s in scenarios]
+    # Grenland area balance
+    grenland_buses_active = [b for b in GRENLAND_BUSES if b in network.buses.index]
+    grenland_loads = network.loads[network.loads.bus.isin(grenland_buses_active)]
+    grenland_gens = network.generators[network.generators.bus.isin(grenland_buses_active)]
 
-    # Bar chart: annual import/export
-    imports = [ie_results[s]['import_gwh'] for s in scenarios]
-    exports = [-ie_results[s]['export_gwh'] for s in scenarios]
-    x = range(len(scenarios))
+    if not network.loads_t.p_set.empty and len(grenland_loads) > 0:
+        gl_cols = [c for c in grenland_loads.index if c in network.loads_t.p_set.columns]
+        grenland_demand = network.loads_t.p_set[gl_cols].sum(axis=1) if gl_cols else pd.Series(0, index=snapshots)
+    else:
+        grenland_demand = pd.Series(0, index=snapshots)
 
-    ax1.bar(x, imports, color='#1976D2', alpha=0.8, label='Import')
-    ax1.bar(x, exports, color='#E91E63', alpha=0.8, label='Export')
-    ax1.set_xticks(x)
-    ax1.set_xticklabels(labels, rotation=30, ha='right', fontsize=9)
-    ax1.set_ylabel('GWh')
-    ax1.set_title('Annual import/export', fontsize=11, fontweight='bold')
-    ax1.legend()
-    ax1.axhline(0, color='black', linewidth=0.5)
+    if len(grenland_gens) > 0:
+        gg_cols = [c for c in grenland_gens.index if c in gen_p.columns]
+        grenland_gen = gen_p[gg_cols].sum(axis=1) if gg_cols else pd.Series(0, index=snapshots)
+    else:
+        grenland_gen = pd.Series(0, index=snapshots)
 
-    # Import share
-    shares = [ie_results[s]['import_share_pct'] for s in scenarios]
-    colors = ['#4CAF50' if s < 30 else '#FF9800' if s < 50 else '#D32F2F'
-              for s in shares]
-    ax2.bar(x, shares, color=colors, alpha=0.8)
-    ax2.set_xticks(x)
-    ax2.set_xticklabels(labels, rotation=30, ha='right', fontsize=9)
-    ax2.set_ylabel('Import share (%)')
-    ax2.set_title('Grid import as % of demand', fontsize=11, fontweight='bold')
-
-    plt.tight_layout()
-    plt.savefig(RESULTS_DIR / "plots" / "import_export_comparison.png",
-                dpi=200, bbox_inches='tight')
-    print("  Saved: import_export_comparison.png")
-    plt.show()
+    df = pd.DataFrame({
+        'timestamp': snapshots,
+        'total_demand_mw': total_demand.values,
+        'hydro_mw': hydro_mw.values,
+        'nuclear_mw': nuclear_mw.values,
+        'solar_mw': solar_mw.values,
+        'import_mw': import_mw.values,
+        'export_mw': export_mw.values,
+        'net_external_mw': ext_mw.values,
+        'load_shedding_mw': shed_mw.values,
+        'grenland_demand_mw': grenland_demand.values,
+        'grenland_local_gen_mw': grenland_gen.values,
+    })
+    return df
 
 
-def plot_import_timeseries(ie_results):
-    """Plot hourly import/export for all scenarios."""
-    fig, axes = plt.subplots(2, 2, figsize=(16, 8), sharex=True, sharey=True)
-
-    for ax, (scenario, data) in zip(axes.flat, ie_results.items()):
-        label = SCENARIO_NAMES.get(scenario, scenario)
-        ts = data['timeseries']
-
-        # Resample to daily average for readability
-        daily = ts.resample('D').mean()
-        pos = daily.clip(lower=0)
-        neg = daily.clip(upper=0)
-
-        ax.fill_between(daily.index, pos, color='#1976D2', alpha=0.6, label='Import')
-        ax.fill_between(daily.index, neg, color='#E91E63', alpha=0.6, label='Export')
-        ax.axhline(0, color='black', linewidth=0.5)
-        ax.set_title(label, fontsize=11, fontweight='bold')
-        ax.set_ylabel('MW (daily avg)')
-        ax.legend(fontsize=7)
-        ax.xaxis.set_major_locator(mdates.MonthLocator(interval=2))
-        ax.xaxis.set_major_formatter(mdates.DateFormatter('%b'))
-
-    fig.suptitle('External grid flow (daily average)', fontsize=14, fontweight='bold')
-    plt.tight_layout()
-    plt.savefig(RESULTS_DIR / "plots" / "import_timeseries.png",
-                dpi=200, bbox_inches='tight')
-    print("  Saved: import_timeseries.png")
-    plt.show()
+def export_hourly_results(results_dict, output_dir):
+    """Export hourly results CSVs for each scenario."""
+    print("\n  Exporting hourly results...")
+    for scenario_name, df in results_dict.items():
+        filename = f"hourly_{scenario_name}.csv"
+        filepath = os.path.join(output_dir, filename)
+        df.to_csv(filepath, index=False, float_format='%.1f')
+        size_mb = os.path.getsize(filepath) / 1e6
+        print(f"    {filename}: {len(df)} rows, {size_mb:.1f} MB")
 
 
-# ============================================================================
+
+# --------------------------------------------------------------------------
 # SUMMARY TABLE
-# ============================================================================
+# --------------------------------------------------------------------------
 
 def create_summary_table(dispatch_results, loading_results, ie_results, scenarios):
     """Create a comprehensive scenario comparison table."""
@@ -524,10 +482,15 @@ def create_summary_table(dispatch_results, loading_results, ie_results, scenario
 
     return summary
 
+def find_peak_demand_hour(network):
+    total = network.loads_t.p_set.sum(axis=1)
+    peak_snap = total.idxmax()
+    peak_mw = total.max()
+    return peak_snap, peak_mw
 
-# ============================================================================
+# --------------------------------------------------------------------------
 # MAIN
-# ============================================================================
+# --------------------------------------------------------------------------
 
 def main():
     print("=" * 60)
@@ -559,26 +522,46 @@ def main():
     summary = create_summary_table(dispatch_results, loading_results,
                                     ie_results, scenarios)
 
-    # Plots
+    
+    # MAIN PLOTTING + EXPORT SECTION
+
     print("\n" + "=" * 60)
-    print("GENERATING PLOTS")
+    print("EXPORTING HOURLY RESULTS")
     print("=" * 60)
 
-    if dispatch_results:
-        plot_dispatch_comparison(dispatch_results)
-    if loading_results:
-        plot_line_loading_comparison(loading_results)
-    if ie_results:
-        plot_import_export_comparison(ie_results)
-        plot_import_timeseries(ie_results)
+    # Extract hourly results for each scenario
+    hourly_results = {}
+    for scenario_name, network in scenarios.items():
+        hourly_results[scenario_name] = extract_hourly_results(network, scenario_name)
+
+    # Export to CSV
+    os.makedirs(os.path.join(RESULTS_DIR, 'plots'), exist_ok=True)
+    export_hourly_results(hourly_results, RESULTS_DIR)
+
+
+    # Find peak demand hour from increased demand scenario
+    peak_snap, peak_mw = find_peak_demand_hour(scenarios['2_increased_demand'])
+    peak_idx = list(scenarios['2_increased_demand'].snapshots).index(peak_snap)
+    print(f"Peak demand: {peak_snap} ({peak_mw:.0f} MW)")
+    
+    # Plot each scenario at the same hour
+    for scenario_name, network in scenarios.items():
+        plot_bus_pie_map(
+            network,
+            snapshot_idx=peak_idx,
+            scenario_name=SCENARIO_NAMES.get(scenario_name, scenario_name),
+            output_path=os.path.join(
+                RESULTS_DIR, 'plots', f'bus_pie_{scenario_name}.png'
+                ),
+            )
 
     print("\n" + "=" * 60)
     print("ANALYSIS COMPLETE")
     print("=" * 60)
     print(f"\n  Results saved to: {RESULTS_DIR}")
 
-    return scenarios, dispatch_results, loading_results, ie_results, summary
+    return scenarios, dispatch_results, loading_results, ie_results, hourly_results, summary
 
 
 if __name__ == "__main__":
-    scenarios, dispatch, loading, ie, summary = main()
+    scenarios, dispatch, loading, ie, hourly_results, summary = main()
