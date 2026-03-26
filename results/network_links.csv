@@ -1,0 +1,16 @@
+link,bus0,bus1,p_nom
+TR_T_66_HAUGHOLT_132_66,T_66_HAUGHOLT_132,T_66_HAUGHOLT_66,200.0
+TR_LIO_300_66,LIO_300,LIO_66,200.0
+TR_Vemorktoppen_420_300,Vemorktoppen_420,Vemorktoppen_300,600.0
+TR_Rjukan_420_132,Rjukan_420,Rjukan_132,400.0
+TR_Rød_420_300,Rød_420,Rød_300,600.0
+TR_Rød_300_132,Rød_300,Rød_132,400.0
+TR_Porsgrunn_300_132,Porsgrunn_300,Porsgrunn_132,400.0
+TR_Grenland_420_132,Grenland_420,Grenland_132,400.0
+TR_Herøy_300_132,Herøy_300,Herøy_132,400.0
+TR_Sørtveit_420_300,Sørtveit_420,Sørtveit_300,600.0
+TR_Sørtveit_300_132,Sørtveit_300,Sørtveit_132,400.0
+TR_Hovholt_300_132,Hovholt_300,Hovholt_132,400.0
+TR_Gvarv_66_kV_132_66,Gvarv_66_kV_132,Gvarv_66_kV_66,200.0
+TR_Roligheten_145_132,Roligheten_145,Roligheten_132,200.0
+TR_Vrangfoss_132_kV_132_66,Vrangfoss_132_kV_132,Vrangfoss_132_kV_66,200.0

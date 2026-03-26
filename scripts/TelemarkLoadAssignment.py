@@ -12,7 +12,7 @@ Input:  telemark_pypsa_export/ (from TelemarkNetworkTopology.py)
 
 Output: telemark_loaded_network/ (PyPSA network with loads)
 
-Load distribution rules:
+Load distribution:
   - Industry in Porsgrunn  -> Herøy_132 (Herøya industrial area)
   - Industry in Bamble     -> split 50/50 RØNNINGEN + Brevik
   - Households & business  -> distributed across remaining buses in kommune

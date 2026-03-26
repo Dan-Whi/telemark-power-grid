@@ -18,8 +18,22 @@ import numpy as np
 import pandas as pd
 import matplotlib.pyplot as plt
 
+import math
+import struct
+import csv
+import re
+from matplotlib.patches import FancyArrowPatch
+
 BASE_DIR = Path.home() / "Documents" / "MasterThesis" / "Telemark_Model"
 RESULTS_DIR = BASE_DIR / "results"
+
+DATA_DIR = BASE_DIR / "data"
+KOMMUNE_CSV_PATH = DATA_DIR / "Kommunegrense_N250.csv"
+KOMMUNE_SHP_PATH = DATA_DIR / "Kommunegrense_N250.shp"
+ 
+VOLTAGE_MAP = {1500: 420, 1000: 300, 300: 145, 280: 132, 100: 66}
+VOLTAGE_WIDTHS = {420: 2.5, 300: 2.0, 145: 1.5, 132: 1.2, 66: 0.8}
+ 
 
 SCENARIO_NAMES = {
     '1_base': 'Base case',
@@ -291,6 +305,327 @@ def plot_grenland_balance(results_dict, output_dir):
     print("  Saved: grenland_balance.png")
     plt.show()
 
+# --------------------------------------------------------------------------
+# HELPERS (coordinate conversion + shapefile parser)
+# --------------------------------------------------------------------------
+ 
+def utm33_to_latlon(x, y):
+    a = 6378137.0; f = 1/298.257223563; k0 = 0.9996
+    e = math.sqrt(2*f - f*f); e2 = e*e/(1-e*e); lon0 = math.radians(15)
+    M = y / k0; mu = M / (a * (1 - e*e/4 - 3*e**4/64 - 5*e**6/256))
+    e1 = (1 - math.sqrt(1 - e*e)) / (1 + math.sqrt(1 - e*e))
+    p1 = (mu + (3*e1/2 - 27*e1**3/32)*math.sin(2*mu)
+           + (21*e1**2/16 - 55*e1**4/32)*math.sin(4*mu)
+           + (151*e1**3/96)*math.sin(6*mu))
+    N1 = a / math.sqrt(1 - e*e*math.sin(p1)**2)
+    T1 = math.tan(p1)**2; C1 = e2 * math.cos(p1)**2
+    R1 = a*(1-e*e) / (1 - e*e*math.sin(p1)**2)**1.5
+    D = (x - 500000) / (N1*k0)
+    lat = p1 - (N1*math.tan(p1)/R1) * (
+        D*D/2 - (5+3*T1+10*C1-4*C1*C1-9*e2)*D**4/24
+        + (61+90*T1+298*C1+45*T1*T1-252*e2-3*C1*C1)*D**6/720)
+    lon = lon0 + (D - (1+2*T1+C1)*D**3/6
+        + (5-2*C1+28*T1-3*C1*C1+8*e2+24*T1*T1)*D**5/120) / math.cos(p1)
+    return math.degrees(lat), math.degrees(lon)
+ 
+ 
+def read_shp(filepath):
+    records = []
+    with open(filepath, 'rb') as f:
+        f.seek(24); fl = struct.unpack('>i', f.read(4))[0] * 2; f.seek(100)
+        while f.tell() < fl:
+            struct.unpack('>i', f.read(4))
+            cl = struct.unpack('>i', f.read(4))[0] * 2; sp = f.tell()
+            st = struct.unpack('<i', f.read(4))[0]
+            if st == 0: records.append(None)
+            elif st == 1:
+                x, y = struct.unpack('<2d', f.read(16))
+                records.append({'type': 'Point', 'x': x, 'y': y})
+            elif st in (3, 5):
+                struct.unpack('<4d', f.read(32))
+                np2 = struct.unpack('<i', f.read(4))[0]
+                npt = struct.unpack('<i', f.read(4))[0]
+                struct.unpack(f'<{np2}i', f.read(4*np2))
+                pts = [struct.unpack('<2d', f.read(16)) for _ in range(npt)]
+                records.append({'type': 'Polygon', 'points': pts})
+            else: records.append(None)
+            f.seek(sp + cl)
+    return records
+
+
+# --------------------------------------------------------------------------
+# LOAD EXPORTED NETWORK DATA
+# --------------------------------------------------------------------------
+ 
+def load_network_static():
+    """Load bus coordinates and line/link definitions from exported CSVs."""
+    buses_df = pd.read_csv(RESULTS_DIR / 'network_buses.csv')
+    lines_df = pd.read_csv(RESULTS_DIR / 'network_lines.csv')
+    links_df = pd.read_csv(RESULTS_DIR / 'network_links.csv')
+ 
+    # Build lat/lon lookup
+    bus_latlon = {}
+    for _, row in buses_df.iterrows():
+        if row['x_utm'] != 0 and row['y_utm'] != 0:
+            lat, lon = utm33_to_latlon(row['x_utm'], row['y_utm'])
+            bus_latlon[row['bus']] = (lat, lon)
+ 
+    return buses_df, lines_df, links_df, bus_latlon
+ 
+ 
+def load_line_flows(scenario_name):
+    """Load exported line flow CSV for a scenario."""
+    filepath = RESULTS_DIR / f'line_flows_{scenario_name}.csv'
+    if not filepath.exists():
+        print(f"  WARNING: {filepath.name} not found")
+        return None
+    df = pd.read_csv(filepath, index_col=0, parse_dates=True)
+    return df
+ 
+ 
+def load_kommune_polys():
+    """Load Telemark kommune boundary polygons."""
+    rows = []
+    with open(KOMMUNE_CSV_PATH, 'r', encoding='utf-8-sig') as f:
+        for r in csv.DictReader(f):
+            rows.append({'name': r.get('kommune', '').strip(),
+                         'fy': r.get('fyNr', '').strip()})
+    geoms = read_shp(KOMMUNE_SHP_PATH)
+    polys = []
+    for i, a in enumerate(rows):
+        if a['fy'] == '40' and i < len(geoms) and geoms[i]:
+            lls = [utm33_to_latlon(p[0], p[1]) for p in geoms[i]['points']]
+            polys.append({'name': a['name'],
+                          'lats': [l[0] for l in lls],
+                          'lons': [l[1] for l in lls]})
+    return polys
+ 
+ 
+# --------------------------------------------------------------------------
+# LINE LOADING MAP PLOT
+# --------------------------------------------------------------------------
+ 
+def plot_line_loading_map(scenario_name, snapshot_idx=0,
+                          output_path=None, figsize=(14, 16),
+                          show_arrows=True, min_arrow_loading=0.15,
+                          major_labels_only=True):
+    """
+    Plot full Telemark network map with lines colored by loading and
+    directional flow arrows. Reads from exported CSVs — no OPF needed.
+ 
+    Parameters
+    ----------
+    scenario_name : str — e.g. '2_increased_demand'
+    snapshot_idx : int — hour index (0-8783)
+    output_path : str — save path
+    show_arrows : bool — draw flow direction arrows
+    min_arrow_loading : float — minimum loading to draw arrow (0-1)
+    major_labels_only : bool — label only major stations
+    """
+ 
+    # --- Load data ---
+    buses_df, lines_df, links_df, bus_latlon = load_network_static()
+    line_flows = load_line_flows(scenario_name)
+    kommune_polys = load_kommune_polys()
+ 
+    if line_flows is None:
+        return
+ 
+    snapshot = line_flows.index[snapshot_idx]
+    label = SCENARIO_LABELS.get(scenario_name, scenario_name)
+    print(f"\n  Line loading map: {label} — {str(snapshot)[:16]}")
+ 
+    # --- Compute loading per line ---
+    line_data = {}
+    for _, row in lines_df.iterrows():
+        line_name = row['line']
+        s_nom = row['s_nom']
+        bus0, bus1 = row['bus0'], row['bus1']
+ 
+        if line_name in line_flows.columns:
+            p0 = line_flows.loc[snapshot, line_name]
+        else:
+            p0 = 0
+ 
+        loading = abs(p0) / s_nom if s_nom > 0 else 0
+        v = VOLTAGE_MAP.get(int(s_nom), 132)
+ 
+        line_data[line_name] = {
+            'bus0': bus0, 'bus1': bus1, 's_nom': s_nom,
+            'p0': p0, 'loading': loading, 'voltage': v,
+        }
+ 
+    # --- Figure ---
+    fig, ax = plt.subplots(1, 1, figsize=figsize)
+    ax.set_facecolor('#F5F5F5')
+ 
+    mean_lat = np.mean([lat for lat, lon in bus_latlon.values()])
+    lon_correction = np.cos(np.deg2rad(mean_lat))
+    if lon_correction <= 0 or np.isnan(lon_correction):
+        lon_correction = np.cos(np.deg2rad(59.5))
+    ax.set_aspect(1.0 / lon_correction)
+ 
+    # Kommune boundaries
+    for km in kommune_polys:
+        ax.fill(km['lons'], km['lats'], color='#EEEEEE',
+                edgecolor='#BDBDBD', linewidth=0.5, zorder=1)
+        ax.text(np.mean(km['lons']), np.mean(km['lats']), km['name'],
+                fontsize=5.5, ha='center', va='center', color='#999999',
+                fontstyle='italic', zorder=2)
+ 
+    # --- Draw lines colored by loading ---
+    for line_name, ld in line_data.items():
+        bus0, bus1 = ld['bus0'], ld['bus1']
+        if bus0 not in bus_latlon or bus1 not in bus_latlon:
+            continue
+ 
+        lat0, lon0 = bus_latlon[bus0]
+        lat1, lon1 = bus_latlon[bus1]
+        loading = ld['loading']
+        v = ld['voltage']
+        base_width = VOLTAGE_WIDTHS.get(v, 1.0)
+ 
+        # Color + width by loading
+        if loading >= 0.9:
+            color, width, alpha = '#C62828', base_width * 2.5, 0.9
+        elif loading >= 0.7:
+            color, width, alpha = '#EF6C00', base_width * 1.8, 0.8
+        elif loading >= 0.5:
+            color, width, alpha = '#F9A825', base_width * 1.4, 0.7
+        elif loading >= 0.2:
+            color, width, alpha = '#4CAF50', base_width * 1.0, 0.6
+        else:
+            color, width, alpha = '#A5D6A7', base_width * 0.7, 0.4
+ 
+        ax.plot([lon0, lon1], [lat0, lat1], color=color,
+                linewidth=width, alpha=alpha, zorder=3,
+                solid_capstyle='round')
+ 
+    # --- Transformer links (dashed, faint) ---
+    for _, row in links_df.iterrows():
+        bus0, bus1 = row['bus0'], row['bus1']
+        if bus0 in bus_latlon and bus1 in bus_latlon:
+            lat0, lon0 = bus_latlon[bus0]
+            lat1, lon1 = bus_latlon[bus1]
+            ax.plot([lon0, lon1], [lat0, lat1], color='#9E9E9E',
+                    linewidth=0.4, linestyle='--', alpha=0.3, zorder=2)
+ 
+    # --- Flow arrows ---
+    if show_arrows:
+        for line_name, ld in line_data.items():
+            bus0, bus1 = ld['bus0'], ld['bus1']
+            if bus0 not in bus_latlon or bus1 not in bus_latlon:
+                continue
+            if ld['loading'] < min_arrow_loading:
+                continue
+ 
+            lat0, lon0 = bus_latlon[bus0]
+            lat1, lon1 = bus_latlon[bus1]
+            p0 = ld['p0']
+ 
+            if abs(p0) < 1e-6:
+                continue
+ 
+            # Direction
+            if p0 > 0:
+                s_lon, s_lat, e_lon, e_lat = lon0, lat0, lon1, lat1
+            else:
+                s_lon, s_lat, e_lon, e_lat = lon1, lat1, lon0, lat0
+ 
+            dx, dy = e_lon - s_lon, e_lat - s_lat
+            seg_len = math.hypot(dx, dy)
+            if seg_len < 1e-9:
+                continue
+ 
+            ux, uy = dx / seg_len, dy / seg_len
+            arrow_len = min(0.028, 0.22 * seg_len)
+            half = 0.5 * arrow_len
+ 
+            mid_lon = 0.5 * (s_lon + e_lon)
+            mid_lat = 0.5 * (s_lat + e_lat)
+ 
+            arrow = FancyArrowPatch(
+                (mid_lon - ux * half, mid_lat - uy * half),
+                (mid_lon + ux * half, mid_lat + uy * half),
+                arrowstyle='-|>', mutation_scale=12,
+                linewidth=1.2, color='#4A4A4A', alpha=0.7,
+                zorder=8, shrinkA=0, shrinkB=0)
+            ax.add_patch(arrow)
+ 
+    # --- Bus markers ---
+    major_stations = [
+        'Rød', 'Porsgrunn', 'Bamble', 'Grenland', 'Tokke', 'Vinje',
+        'Songa', 'Kjela', 'Rjukan', 'Vemorktoppen', 'Flatin', 'Hauen',
+        'Nordagutu', 'Eidsborg', 'Hjartdøla', 'Einangsmoen',
+        'Herøy', 'Brevik', 'Sørtveit', 'TINNESGATA', 'Hovholt',
+    ]
+    labeled = set()
+    for bus, (lat, lon) in bus_latlon.items():
+        if bus.startswith('EXT_'):
+            ax.plot(lon, lat, '^', color='#FF5722', markersize=3,
+                    markeredgecolor='white', markeredgewidth=0.2,
+                    alpha=0.5, zorder=5)
+        else:
+            ax.plot(lon, lat, 's', color='#212121', markersize=3.5,
+                    markeredgecolor='white', markeredgewidth=0.3, zorder=5)
+ 
+            display = re.sub(r'_(420|300|145|132|66)$', '', bus)
+            if display in major_stations and display not in labeled:
+                labeled.add(display)
+                ax.annotate(display, (lon, lat),
+                            fontsize=6, fontweight='bold', color='#212121',
+                            textcoords='offset points', xytext=(5, -6),
+                            bbox=dict(boxstyle='round,pad=0.15',
+                                      facecolor='white', edgecolor='none',
+                                      alpha=0.8),
+                            zorder=9)
+ 
+    # --- Legend ---
+    import matplotlib.lines as mlines
+    legend_elements = [
+        mlines.Line2D([], [], color='#A5D6A7', lw=1.5, label='< 20%'),
+        mlines.Line2D([], [], color='#4CAF50', lw=2.0, label='20–50%'),
+        mlines.Line2D([], [], color='#F9A825', lw=2.5, label='50–70%'),
+        mlines.Line2D([], [], color='#EF6C00', lw=3.0, label='70–90%'),
+        mlines.Line2D([], [], color='#C62828', lw=3.5, label='> 90%'),
+        mlines.Line2D([], [], color='none', label=''),
+        mlines.Line2D([], [], marker='s', color='w', markerfacecolor='#212121',
+                      markersize=5, label='Station'),
+        mlines.Line2D([], [], marker='^', color='w', markerfacecolor='#FF5722',
+                      markersize=5, label='External bus'),
+    ]
+    if show_arrows:
+        legend_elements.insert(5, FancyArrowPatch(
+            (0, 0), (1, 0), arrowstyle='-|>', mutation_scale=10,
+            linewidth=1.2, color='#4A4A4A'))
+        # Can't easily add FancyArrow to legend, use a Line2D instead
+        legend_elements[5] = mlines.Line2D(
+            [], [], color='#4A4A4A', lw=1.2, marker='>', markersize=5,
+            label='Power flow direction')
+ 
+    ax.legend(handles=legend_elements, loc='lower left', fontsize=7.5,
+              framealpha=0.95, edgecolor='#CCCCCC',
+              title='Line loading', title_fontsize=8.5)
+ 
+    # --- Title ---
+    snap_str = str(snapshot)[:16]
+    ax.set_title(f'Telemark Power Grid — Line Loading\n'
+                 f'{label} — {snap_str}',
+                 fontsize=13, fontweight='bold', pad=12)
+    ax.set_xlabel('Longitude', fontsize=10)
+    ax.set_ylabel('Latitude', fontsize=10)
+    ax.tick_params(labelsize=8)
+    plt.tight_layout()
+ 
+    if output_path:
+        plt.savefig(output_path, dpi=200, bbox_inches='tight', facecolor='white')
+        print(f"    Saved: {output_path}")
+    plt.show()
+    return fig, ax
+
+# ---------------------------------------------------------------------
+# Main
+# ---------------------------------------------------------------------
 
 def main():
     print("=" * 60)
@@ -309,11 +644,25 @@ def main():
     print("GENERATING PLOTS")
     print("=" * 60)
 
-    plot_dispatch_comparison(hourly_results, RESULTS_DIR)
+    #plot_dispatch_comparison(hourly_results, RESULTS_DIR)
     plot_import_export_bars(hourly_results, RESULTS_DIR)
-    plot_net_import_duration(hourly_results, RESULTS_DIR)
+    #plot_net_import_duration(hourly_results, RESULTS_DIR)
     plot_monthly_energy_balance(hourly_results, RESULTS_DIR)
     plot_grenland_balance(hourly_results, RESULTS_DIR)
+    
+    # Find peak demand hour index
+    peak_df = hourly_results.get('2_increased_demand')
+    if peak_df is not None:
+        peak_idx = peak_df['total_demand_mw'].idxmax()
+        print(f"\nPeak demand at row {peak_idx}")
+
+    for scenario_name in SCENARIO_NAMES:
+        plot_line_loading_map(
+            scenario_name,
+            snapshot_idx=peak_idx,
+            output_path=str(RESULTS_DIR / 'plots' / f'line_loading_{scenario_name}.png'),
+            show_arrows=True,
+        )
 
     print("\n" + "=" * 60)
     print("PLOTTING COMPLETE")
@@ -325,14 +674,6 @@ if __name__ == "__main__":
     main()
 
 
-# print("\n" + "=" * 60)
-# print("GENERATING PLOTS")
-# print("=" * 60)
-
-# plot_dispatch_comparison(hourly_results, RESULTS_DIR)
-# plot_import_export_bars(hourly_results, RESULTS_DIR)
-# plot_net_import_duration(hourly_results, RESULTS_DIR)
-# plot_monthly_energy_balance(hourly_results, RESULTS_DIR)
-# plot_grenland_balance(hourly_results, RESULTS_DIR)
+    
 
 

@@ -434,7 +434,72 @@ def export_hourly_results(results_dict, output_dir):
         size_mb = os.path.getsize(filepath) / 1e6
         print(f"    {filename}: {len(df)} rows, {size_mb:.1f} MB")
 
-
+def export_line_flows(scenarios, output_dir):
+    """Export lines_t.p0 (hourly line flows) per scenario.
+    
+    Also exports network_static.csv (bus coords + line definitions)
+    so plots can be made without loading PyPSA networks.
+    
+    File sizes: ~5 MB per scenario, ~20 MB total. Fine for GitHub.
+    """
+    print("\n  Exporting line flow data...")
+ 
+    # --- Export static network info (once, from any scenario) ---
+    ref_network = list(scenarios.values())[0]
+ 
+    # Bus coordinates
+    bus_rows = []
+    for bus in ref_network.buses.index:
+        bus_rows.append({
+            'bus': bus,
+            'x_utm': ref_network.buses.loc[bus, 'x'],
+            'y_utm': ref_network.buses.loc[bus, 'y'],
+            'v_nom': ref_network.buses.loc[bus, 'v_nom'],
+        })
+    pd.DataFrame(bus_rows).to_csv(
+        os.path.join(output_dir, 'network_buses.csv'), index=False)
+ 
+    # Line definitions
+    line_rows = []
+    for line in ref_network.lines.index:
+        line_rows.append({
+            'line': line,
+            'bus0': ref_network.lines.loc[line, 'bus0'],
+            'bus1': ref_network.lines.loc[line, 'bus1'],
+            's_nom': ref_network.lines.loc[line, 's_nom'],
+        })
+    pd.DataFrame(line_rows).to_csv(
+        os.path.join(output_dir, 'network_lines.csv'), index=False)
+ 
+    # Link definitions
+    link_rows = []
+    for link in ref_network.links.index:
+        link_rows.append({
+            'link': link,
+            'bus0': ref_network.links.loc[link, 'bus0'],
+            'bus1': ref_network.links.loc[link, 'bus1'],
+            'p_nom': ref_network.links.loc[link, 'p_nom'],
+        })
+    pd.DataFrame(link_rows).to_csv(
+        os.path.join(output_dir, 'network_links.csv'), index=False)
+ 
+    print(f"    network_buses.csv: {len(bus_rows)} buses")
+    print(f"    network_lines.csv: {len(line_rows)} lines")
+    print(f"    network_links.csv: {len(link_rows)} links")
+ 
+    # --- Export hourly line flows per scenario ---
+    for scenario_name, network in scenarios.items():
+        if network.lines_t.p0.empty:
+            print(f"    {scenario_name}: No line flow data (OPF not solved?)")
+            continue
+ 
+        filename = f"line_flows_{scenario_name}.csv"
+        filepath = os.path.join(output_dir, filename)
+        network.lines_t.p0.to_csv(filepath, float_format='%.2f')
+        size_mb = os.path.getsize(filepath) / 1e6
+        print(f"    {filename}: {size_mb:.1f} MB")
+ 
+    print("  Done!")
 
 # --------------------------------------------------------------------------
 # SUMMARY TABLE
@@ -537,6 +602,7 @@ def main():
     # Export to CSV
     os.makedirs(os.path.join(RESULTS_DIR, 'plots'), exist_ok=True)
     export_hourly_results(hourly_results, RESULTS_DIR)
+    export_line_flows(scenarios, RESULTS_DIR) 
 
 
     # Find peak demand hour from increased demand scenario
@@ -545,14 +611,30 @@ def main():
     print(f"Peak demand: {peak_snap} ({peak_mw:.0f} MW)")
     
     # Plot each scenario at the same hour
+    # for scenario_name, network in scenarios.items():
+    #     plot_bus_pie_map(
+    #         network,
+    #         snapshot_idx=peak_idx,
+    #         scenario_name=SCENARIO_NAMES.get(scenario_name, scenario_name),
+    #         output_path=os.path.join(
+    #             RESULTS_DIR, 'plots', f'bus_pie_{scenario_name}.png'
+    #             ),
+    #         )
+    
     for scenario_name, network in scenarios.items():
         plot_bus_pie_map(
             network,
             snapshot_idx=peak_idx,
             scenario_name=SCENARIO_NAMES.get(scenario_name, scenario_name),
             output_path=os.path.join(
-                RESULTS_DIR, 'plots', f'bus_pie_{scenario_name}.png'
+                RESULTS_DIR, 'plots', f'bus_pie_{scenario_name}_grenland.png'
                 ),
+            figsize=(12, 10),
+            xlim=(9.2, 9.85),
+            ylim=(58.98, 59.33),
+            major_only_arrows=False,
+            min_pie_radius=0.003,
+            max_pie_radius=0.022
             )
 
     print("\n" + "=" * 60)

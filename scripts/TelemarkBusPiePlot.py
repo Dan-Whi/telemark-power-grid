@@ -159,7 +159,7 @@ def classify_generator(name, carrier):
     if carrier == 'hydro': return 'hydro'
     elif carrier == 'solar': return 'solar'
     elif carrier == 'nuclear': return 'nuclear'
-    elif carrier == 'external_grid': return 'external'
+    elif carrier == 'external_grid': return 'skip'
     return 'skip'
 
 
@@ -228,13 +228,99 @@ def draw_pie_at_point(ax, lon, lat, sizes, colors, radius_px):
 
 
 # ============================================================================
+# Draw flow arrows
+# ============================================================================
+
+def draw_flow_arrows(ax, network, bus_latlon, snapshot, line_loading=None,
+                     min_loading_for_arrow=0.15, major_only=False):
+    """
+    Draw directional arrows on lines based on p0 sign.
+    p0 > 0 means flow bus0 -> bus1
+    p0 < 0 means flow bus1 -> bus0
+    """
+    if network.lines_t.p0.empty:
+        return
+
+    for line_name in network.lines.index:
+        if line_name not in network.lines_t.p0.columns:
+            continue
+
+        bus0 = network.lines.loc[line_name, 'bus0']
+        bus1 = network.lines.loc[line_name, 'bus1']
+
+        if bus0 not in bus_latlon or bus1 not in bus_latlon:
+            continue
+
+        s_nom = network.lines.loc[line_name, 's_nom']
+        v = get_line_voltage(s_nom)
+
+        if major_only and v < 300:
+            continue
+
+        p0 = network.lines_t.p0.loc[snapshot, line_name]
+        loading = 0.0
+        if line_loading is not None and line_name in line_loading:
+            loading = line_loading[line_name]
+
+        if abs(p0) < 1e-6 or loading < min_loading_for_arrow:
+            continue
+
+        lat0, lon0 = bus_latlon[bus0]
+        lat1, lon1 = bus_latlon[bus1]
+
+        if p0 > 0:
+            start_lon, start_lat = lon0, lat0
+            end_lon, end_lat = lon1, lat1
+        else:
+            start_lon, start_lat = lon1, lat1
+            end_lon, end_lat = lon0, lat0
+
+        dx = end_lon - start_lon
+        dy = end_lat - start_lat
+        seg_len = math.hypot(dx, dy)
+        if seg_len < 1e-9:
+            continue
+
+        ux = dx / seg_len
+        uy = dy / seg_len
+
+        # Arrow length: short, and never too large relative to the line
+        arrow_len = min(0.028, 0.22 * seg_len)
+        half_len = 0.5 * arrow_len
+
+        # Put arrow around midpoint
+        mid_lon = 0.5 * (start_lon + end_lon)
+        mid_lat = 0.5 * (start_lat + end_lat)
+
+        a0_lon = mid_lon - ux * half_len
+        a0_lat = mid_lat - uy * half_len
+        a1_lon = mid_lon + ux * half_len
+        a1_lat = mid_lat + uy * half_len
+
+        arrow = FancyArrowPatch(
+            (a0_lon, a0_lat), (a1_lon, a1_lat),
+            arrowstyle='-|>',
+            mutation_scale=14,
+            linewidth=1.4,
+            color='#4A4A4A',
+            alpha=0.85,
+            zorder=8,
+            shrinkA=0,
+            shrinkB=0
+        )
+        ax.add_patch(arrow)
+
+
+# ============================================================================
 # MAIN PLOT
 # ============================================================================
 
 def plot_bus_pie_map(network, snapshot_idx=0, scenario_name='',
                      output_path=None, figsize=(16, 18),
                      min_pie_radius=0.012, max_pie_radius=0.065,
-                     show_line_loading=True):
+                     show_line_loading=True,
+                     xlim=None, ylim=None,
+                     major_only_arrows=False):
     """
     Plot network map with circular bus pie charts and line loading.
     
@@ -349,7 +435,15 @@ def plot_bus_pie_map(network, snapshot_idx=0, scenario_name='',
             lat1, lon1 = bus_latlon[bus1]
             ax.plot([lon0, lon1], [lat0, lat1], color='#9E9E9E',
                     linewidth=0.4, linestyle='--', alpha=0.25, zorder=2)
-
+    
+    draw_flow_arrows(
+        ax, network, bus_latlon, snapshot,
+        line_loading=line_loading,
+        min_loading_for_arrow=0.15,
+        major_only=major_only_arrows
+        )
+    
+    
     # --- Draw pie charts (largest first so small ones on top) ---
     sorted_buses = sorted(bus_totals.items(), key=lambda x: -x[1])
 
@@ -429,7 +523,6 @@ def plot_bus_pie_map(network, snapshot_idx=0, scenario_name='',
         mpatches.Patch(fc=COLOR_HYDRO, ec='white', label='Hydro'),
         mpatches.Patch(fc=COLOR_NUCLEAR, ec='white', label='Nuclear'),
         mpatches.Patch(fc=COLOR_SOLAR, ec='white', label='Solar'),
-        mpatches.Patch(fc=COLOR_EXTERNAL, ec='white', label='Grid import'),
     ]
     legend_lines = [
         mlines.Line2D([], [], color='#4CAF50', lw=1.5, label='<50% loaded'),
@@ -461,6 +554,10 @@ def plot_bus_pie_map(network, snapshot_idx=0, scenario_name='',
     ax.set_xlabel('Longitude', fontsize=10)
     ax.set_ylabel('Latitude', fontsize=10)
     ax.tick_params(labelsize=8)
+    if xlim is not None:
+        ax.set_xlim(xlim)
+    if ylim is not None:
+        ax.set_ylim(ylim)
     plt.tight_layout()
 
     if output_path:
