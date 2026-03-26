@@ -119,6 +119,21 @@ SAFE_REMOVE_BUSES = [
     'T1_OSEN',
     'EXT_Dolven',
     'EXT_Solum',
+    
+    # Radial ext buses removal
+    "EXT_BRÅTEN",
+    "EXT_S_66_T_BRÅTEN",
+    "EXT_DALSFOS_AVGR_MAST215",
+    "EXT_Meen",
+    "EXT_Årlifoss",
+    "EXT_Skollenborg",
+    "EXT_Grønvollfoss_1_2",
+    "EXT_Frøystul",
+    "EXT_Ålamoen",
+    "EXT_Svelgfoss",
+    "EXT_Grønvollfoss",
+    "EXT_Gjerdemyra",
+    
 ]
 
 # Buses that should not survive as final buses, but whose generation
@@ -1086,6 +1101,148 @@ def build_network(buses_df, transmission_lines, regional_lines,
     
 
     print(f"  {line_count} lines added ({skipped} skipped)")
+    
+    # ------------------------------------------------------------------
+    # 6B. Add manually restored internal lines
+    # ------------------------------------------------------------------
+    
+    # Missing 132 kV line: TINNESGATA - Hydro_Rjukan_Næringspark (ca. 50 km)
+    if 'TINNESGATA' in network.buses.index and 'Hydro_Rjukan_Næringspark' in network.buses.index:
+        if 'TINNESGATA_Hydro_Rjukan_Naringspark_132_manual' not in network.lines.index:
+            length_m = 50000
+            r, x, s_nom = compute_line_impedance(132, length_m)
+            network.add(
+                "Line",
+                "TINNESGATA_Hydro_Rjukan_Naringspark_132_manual",
+                bus0="TINNESGATA",
+                bus1="Hydro_Rjukan_Næringspark",
+                r=r,
+                x=x,
+                s_nom=s_nom,
+                length=length_m / 1000.0
+                )
+            print("  Added manual 132 kV line: TINNESGATA - Hydro_Rjukan_Næringspark")
+
+    # Missing 132 kV line: TINNESGATA - Hjartdøla (ca. 30 km)
+    if 'TINNESGATA' in network.buses.index and 'Hjartdøla' in network.buses.index:
+        if 'TINNESGATA_Hjartdola_132_manual' not in network.lines.index:
+            length_m = 30000
+            r, x, s_nom = compute_line_impedance(132, length_m)
+            network.add(
+                "Line",
+                "TINNESGATA_Hjartdola_132_manual",
+                bus0="TINNESGATA",
+                bus1="Hjartdøla",
+                r=r,
+                x=x,
+                s_nom=s_nom,
+                length=length_m / 1000.0
+                )
+            print("  Added manual 132 kV line: TINNESGATA - Hjartdøla")
+
+    # Missing 420 kV line: Rjukan_420 - Vemorktoppen_420 (ca. 10 km)
+    if 'Rjukan_420' in network.buses.index and 'Vemorktoppen_420' in network.buses.index:
+        if 'Rjukan_420_Vemorktoppen_420_manual' not in network.lines.index:
+            length_m = 10000
+            r, x, s_nom = compute_line_impedance(420, length_m)
+            network.add(
+                "Line",
+                "Rjukan_420_Vemorktoppen_420_manual",
+                bus0="Rjukan_420",
+                bus1="Vemorktoppen_420",
+                r=r,
+                x=x,
+                s_nom=s_nom,
+                length=length_m / 1000.0
+            )
+            print("  Added manual 420 kV line: Rjukan_420 - Vemorktoppen_420")
+    
+    # ------------------------------------------------------------------
+    # 6C. Fix Grenland–Tørdal–Einangsmoen 132 kV corridor
+    # ------------------------------------------------------------------
+
+    # Remove misclassified lines in the corridor
+    bad_corridor_lines = [
+        "Bjørgedalen-Einangsmoen 1",
+        "Bjørgedalen-Einangsmoen 2",
+        "Bolvik-Einangsmoen 2",
+    ]
+
+    removed_bad_corridor_lines = 0
+    for line_name in bad_corridor_lines:
+        if line_name in network.lines.index:
+            network.remove("Line", line_name)
+            removed_bad_corridor_lines += 1
+
+    if removed_bad_corridor_lines > 0:
+        print(f"  Removed {removed_bad_corridor_lines} bad Grenland–Tørdal–Einangsmoen corridor lines")
+
+    # Add second parallel 132 kV circuit through Tørdal and SKRIMSDALEN
+
+    if 'Grenland_132' in network.buses.index and 'Tørdal' in network.buses.index:
+        if 'Grenland_Tordal_132_parallel_manual' not in network.lines.index:
+            length_m = 40903.889301
+            r, x, s_nom = compute_line_impedance(132, length_m)
+            network.add(
+                "Line",
+                "Grenland_Tordal_132_parallel_manual",
+                bus0="Grenland_132",
+                bus1="Tørdal",
+                r=r,
+                x=x,
+                s_nom=s_nom,
+                length=length_m / 1000.0
+            )
+            print("  Added parallel 132 kV line: Grenland_132 - Tørdal")
+
+    if 'Tørdal' in network.buses.index and 'Einangsmoen' in network.buses.index:
+        if 'Tordal_Einangsmoen_132_parallel_manual' not in network.lines.index:
+            length_m = 40535.273712
+            r, x, s_nom = compute_line_impedance(132, length_m)
+            network.add(
+                "Line",
+                "Tordal_Einangsmoen_132_parallel_manual",
+                bus0="Tørdal",
+                bus1="Einangsmoen",
+                r=r,
+                x=x,
+                s_nom=s_nom,
+                length=length_m / 1000.0
+            )
+            print("  Added parallel 132 kV line: Tørdal - Einangsmoen")
+
+    if 'Einangsmoen' in network.buses.index and 'SKRIMSDALEN' in network.buses.index:
+        if 'Einangsmoen_Skrimsdalen_132_parallel_manual' not in network.lines.index:
+            length_m = 11928.819108
+            r, x, s_nom = compute_line_impedance(132, length_m)
+            network.add(
+                "Line",
+                "Einangsmoen_Skrimsdalen_132_parallel_manual",
+                bus0="Einangsmoen",
+                bus1="SKRIMSDALEN",
+                r=r,
+                x=x,
+                s_nom=s_nom,
+                length=length_m / 1000.0
+            )
+            print("  Added parallel 132 kV line: Einangsmoen - SKRIMSDALEN")    
+    
+    # Restore external continuation west of SKRIMSDALEN
+    if 'SKRIMSDALEN' in network.buses.index and 'EXT_Bjørgedalen' in network.buses.index:
+        if 'SKRIMSDALEN_EXT_Bjorgedalen_manual' not in network.lines.index:
+            length_m = 32615.761273
+            r, x, s_nom = compute_line_impedance(132, length_m)
+            network.add(
+                "Line",
+                "SKRIMSDALEN_EXT_Bjorgedalen_manual",
+                bus0="SKRIMSDALEN",
+                bus1="EXT_Bjørgedalen",
+                r=r,
+                x=x,
+                s_nom=s_nom,
+                length=length_m / 1000.0
+                )
+            print("  Added manual external 132 kV line: SKRIMSDALEN - EXT_Bjørgedalen")
     
     if 'Opdalen' in network.buses.index and 'Sørtveit_132' in network.buses.index:
         network.add("Line", "Opdalen_Sørtveit_cable",
