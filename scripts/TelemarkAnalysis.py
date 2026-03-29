@@ -58,7 +58,6 @@ os.makedirs(RESULTS_DIR / "tables", exist_ok=True)
 #     find_peak_nuclear_hour,
 # )
 
-from TelemarkBusPiePlot import plot_bus_pie_map
 
 # --------------------------------------------------------------------------
 # LOAD SCENARIOS
@@ -547,12 +546,6 @@ def create_summary_table(dispatch_results, loading_results, ie_results, scenario
 
     return summary
 
-def find_peak_demand_hour(network):
-    total = network.loads_t.p_set.sum(axis=1)
-    peak_snap = total.idxmax()
-    peak_mw = total.max()
-    return peak_snap, peak_mw
-
 # --------------------------------------------------------------------------
 # MAIN
 # --------------------------------------------------------------------------
@@ -578,11 +571,26 @@ def main():
         success = run_lopf(n, key)
 
         if success:
+            # Export solved hourly dispatch and line flows immediately after OPF
+            n.generators_t.p.to_csv(os.path.join(RESULTS_DIR, f"generators-p_{key}.csv"))
+            n.lines_t.p0.to_csv(os.path.join(RESULTS_DIR, f"lines-p0_{key}.csv"))
+            
+            print(f"    Saved: generators-p_{key}.csv")
+            print(f"    Saved: lines-p0_{key}.csv")
+            print(f"    generators_t.p shape: {n.generators_t.p.shape}")
+            print(f"    lines_t.p0 shape: {n.lines_t.p0.shape}")
+            
             dispatch_results[key] = analyze_dispatch(n, key)
             loading_results[key] = analyze_line_loading(n, key)
             ie_results[key] = analyze_import_export(n, key)
             identify_bottlenecks(loading_results[key][0], key)
 
+            # Export per-line statistics for result tables
+            line_stats = loading_results[key][0]
+            line_stats.to_csv(RESULTS_DIR / "tables" / f"line_stats_{key}.csv")
+            print(f"    Saved: tables/line_stats_{key}.csv")
+    
+    
     # Summary table
     summary = create_summary_table(dispatch_results, loading_results,
                                     ie_results, scenarios)
@@ -604,38 +612,6 @@ def main():
     export_hourly_results(hourly_results, RESULTS_DIR)
     export_line_flows(scenarios, RESULTS_DIR) 
 
-
-    # Find peak demand hour from increased demand scenario
-    peak_snap, peak_mw = find_peak_demand_hour(scenarios['2_increased_demand'])
-    peak_idx = list(scenarios['2_increased_demand'].snapshots).index(peak_snap)
-    print(f"Peak demand: {peak_snap} ({peak_mw:.0f} MW)")
-    
-    # Plot each scenario at the same hour
-    # for scenario_name, network in scenarios.items():
-    #     plot_bus_pie_map(
-    #         network,
-    #         snapshot_idx=peak_idx,
-    #         scenario_name=SCENARIO_NAMES.get(scenario_name, scenario_name),
-    #         output_path=os.path.join(
-    #             RESULTS_DIR, 'plots', f'bus_pie_{scenario_name}.png'
-    #             ),
-    #         )
-    
-    for scenario_name, network in scenarios.items():
-        plot_bus_pie_map(
-            network,
-            snapshot_idx=peak_idx,
-            scenario_name=SCENARIO_NAMES.get(scenario_name, scenario_name),
-            output_path=os.path.join(
-                RESULTS_DIR, 'plots', f'bus_pie_{scenario_name}_grenland.png'
-                ),
-            figsize=(12, 10),
-            xlim=(9.2, 9.85),
-            ylim=(58.98, 59.33),
-            major_only_arrows=False,
-            min_pie_radius=0.003,
-            max_pie_radius=0.022
-            )
 
     print("\n" + "=" * 60)
     print("ANALYSIS COMPLETE")

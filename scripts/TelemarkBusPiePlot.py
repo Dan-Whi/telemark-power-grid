@@ -7,11 +7,11 @@ showing the composition of demand (industry/business/households) and
 generation (hydro/solar/nuclear) at that bus for a given snapshot hour.
 
 Usage:
-    # After running TelemarkAnalysis.py, call:
-    plot_bus_pie_map(network, snapshot_idx=0, buses_df=buses)
+    # After running TelemarkAnalysis.py (network-based):
+    plot_bus_pie_map(network, snapshot_idx=0)
 
-    # Or for a specific scenario from the analysis script:
-    plot_bus_pie_map(results['3_colocated_smr'], snapshot_idx=peak_hour)
+    # From exported CSVs only (no PyPSA needed):
+    plot_bus_pie_map_from_csv('3_colocated_smr', snapshot_idx=peak_idx)
 
 Author: Daniel James Whiting
 Date: 2026
@@ -35,6 +35,9 @@ from pathlib import Path
 # ============================================================================
 
 DATA_DIR = Path.home() / "Documents" / "MasterThesis" / "Telemark_Model" / "data"
+BASE_DIR = Path.home() / "Documents" / "MasterThesis" / "Telemark_Model"
+RESULTS_DIR = BASE_DIR / "results"
+SCENARIOS_DIR = BASE_DIR / "scenarios"
 
 KOMMUNE_CSV = DATA_DIR / "Kommunegrense_N250.csv"
 KOMMUNE_SHP = DATA_DIR / "Kommunegrense_N250.shp"
@@ -201,11 +204,7 @@ def aggregate_bus_data(network, snapshot_idx=0):
 # ============================================================================
 
 def draw_pie_at_point(ax, lon, lat, sizes, colors, radius_px):
-    """Draw a perfectly circular pie chart at (lon, lat).
-    
-    radius_px is in points (display units), so the pie is always circular
-    regardless of axis aspect ratio.
-    """
+    """Draw a perfectly circular pie chart at (lon, lat)."""
     if not sizes or sum(sizes) == 0:
         return
 
@@ -228,39 +227,26 @@ def draw_pie_at_point(ax, lon, lat, sizes, colors, radius_px):
 
 
 # ============================================================================
-# Draw flow arrows
+# FLOW ARROWS — data-based (used by the core drawing routine)
 # ============================================================================
 
-def draw_flow_arrows(ax, network, bus_latlon, snapshot, line_loading=None,
-                     min_loading_for_arrow=0.15, major_only=False):
-    """
-    Draw directional arrows on lines based on p0 sign.
-    p0 > 0 means flow bus0 -> bus1
-    p0 < 0 means flow bus1 -> bus0
-    """
-    if network.lines_t.p0.empty:
-        return
-
-    for line_name in network.lines.index:
-        if line_name not in network.lines_t.p0.columns:
-            continue
-
-        bus0 = network.lines.loc[line_name, 'bus0']
-        bus1 = network.lines.loc[line_name, 'bus1']
-
-        if bus0 not in bus_latlon or bus1 not in bus_latlon:
-            continue
-
-        s_nom = network.lines.loc[line_name, 's_nom']
+def _draw_flow_arrows_from_data(ax, lines_df, bus_latlon, line_flows_snapshot,
+                                  line_loading, min_loading_for_arrow=0.15,
+                                  major_only=False):
+    """Draw directional flow arrows from pre-built data structures."""
+    for _, row in lines_df.iterrows():
+        line_name = row['line']
+        bus0, bus1 = row['bus0'], row['bus1']
+        s_nom = row['s_nom']
         v = get_line_voltage(s_nom)
 
         if major_only and v < 300:
             continue
+        if bus0 not in bus_latlon or bus1 not in bus_latlon:
+            continue
 
-        p0 = network.lines_t.p0.loc[snapshot, line_name]
-        loading = 0.0
-        if line_loading is not None and line_name in line_loading:
-            loading = line_loading[line_name]
+        p0 = line_flows_snapshot.get(line_name, 0.0)
+        loading = line_loading.get(line_name, 0.0)
 
         if abs(p0) < 1e-6 or loading < min_loading_for_arrow:
             continue
@@ -269,36 +255,24 @@ def draw_flow_arrows(ax, network, bus_latlon, snapshot, line_loading=None,
         lat1, lon1 = bus_latlon[bus1]
 
         if p0 > 0:
-            start_lon, start_lat = lon0, lat0
-            end_lon, end_lat = lon1, lat1
+            s_lon, s_lat, e_lon, e_lat = lon0, lat0, lon1, lat1
         else:
-            start_lon, start_lat = lon1, lat1
-            end_lon, end_lat = lon0, lat0
+            s_lon, s_lat, e_lon, e_lat = lon1, lat1, lon0, lat0
 
-        dx = end_lon - start_lon
-        dy = end_lat - start_lat
+        dx, dy = e_lon - s_lon, e_lat - s_lat
         seg_len = math.hypot(dx, dy)
         if seg_len < 1e-9:
             continue
 
-        ux = dx / seg_len
-        uy = dy / seg_len
-
-        # Arrow length: short, and never too large relative to the line
+        ux, uy = dx / seg_len, dy / seg_len
         arrow_len = min(0.028, 0.22 * seg_len)
         half_len = 0.5 * arrow_len
-
-        # Put arrow around midpoint
-        mid_lon = 0.5 * (start_lon + end_lon)
-        mid_lat = 0.5 * (start_lat + end_lat)
-
-        a0_lon = mid_lon - ux * half_len
-        a0_lat = mid_lat - uy * half_len
-        a1_lon = mid_lon + ux * half_len
-        a1_lat = mid_lat + uy * half_len
+        mid_lon = 0.5 * (s_lon + e_lon)
+        mid_lat = 0.5 * (s_lat + e_lat)
 
         arrow = FancyArrowPatch(
-            (a0_lon, a0_lat), (a1_lon, a1_lat),
+            (mid_lon - ux * half_len, mid_lat - uy * half_len),
+            (mid_lon + ux * half_len, mid_lat + uy * half_len),
             arrowstyle='-|>',
             mutation_scale=14,
             linewidth=1.4,
@@ -312,28 +286,33 @@ def draw_flow_arrows(ax, network, bus_latlon, snapshot, line_loading=None,
 
 
 # ============================================================================
-# MAIN PLOT
+# CORE DRAWING ROUTINE (shared by network-based and CSV-based variants)
 # ============================================================================
 
-def plot_bus_pie_map(network, snapshot_idx=0, scenario_name='',
-                     output_path=None, figsize=(16, 18),
-                     min_pie_radius=0.012, max_pie_radius=0.065,
-                     show_line_loading=True,
-                     xlim=None, ylim=None,
-                     major_only_arrows=False):
+def _draw_pie_map_core(ax, bus_latlon, bus_data, lines_df, links_df,
+                        line_loading, line_flows_snapshot, kommune_polys,
+                        scenario_name, snapshot_str,
+                        min_pie_radius, max_pie_radius,
+                        show_line_loading, xlim, ylim, major_only_arrows):
     """
-    Plot network map with circular bus pie charts and line loading.
-    
-    The trick for circular pies on a lat/lon plot: we use the aspect ratio
-    to stretch the longitude radius so wedges appear circular.
+    Draw the full bus pie map onto ax.
+
+    Parameters
+    ----------
+    lines_df  : DataFrame with columns ['line', 'bus0', 'bus1', 's_nom']
+    links_df  : DataFrame with columns ['bus0', 'bus1']
+    line_loading       : dict {line_name: loading_fraction}
+    line_flows_snapshot: dict {line_name: p0_mw}
     """
-    snapshot = network.snapshots[snapshot_idx]
-    print(f"\n  Plotting bus pie map — snapshot {snapshot_idx}: {snapshot}")
+    ax.set_facecolor('#F5F5F5')
 
-    bus_latlon = get_bus_latlon(network)
-    bus_data = aggregate_bus_data(network, snapshot_idx)
+    mean_lat = np.mean([lat for lat, lon in bus_latlon.values()])
+    lon_correction = np.cos(np.deg2rad(mean_lat))
+    if lon_correction <= 0 or np.isnan(lon_correction):
+        lon_correction = np.cos(np.deg2rad(59.5))
+    ax.set_aspect(1.0 / lon_correction)
 
-    # --- Compute bus totals ---
+    # Bus totals for pie sizing
     bus_totals = {}
     for bus, data in bus_data.items():
         t = max(sum(data['demand'].values()), sum(data['generation'].values()))
@@ -341,7 +320,8 @@ def plot_bus_pie_map(network, snapshot_idx=0, scenario_name='',
             bus_totals[bus] = t
 
     if not bus_totals:
-        print("    No active buses!"); return
+        print("    No active buses!")
+        return
 
     max_total = max(bus_totals.values())
 
@@ -349,74 +329,34 @@ def plot_bus_pie_map(network, snapshot_idx=0, scenario_name='',
         frac = math.sqrt(total / max_total)
         return min_pie_radius + frac * (max_pie_radius - min_pie_radius)
 
-    # --- Compute line loading for this snapshot ---
-    line_loading = {}
-    if show_line_loading and not network.lines_t.p0.empty:
-        for line_name in network.lines.index:
-            if line_name in network.lines_t.p0.columns:
-                p0 = abs(network.lines_t.p0.loc[snapshot, line_name])
-                s_nom = network.lines.loc[line_name, 's_nom']
-                line_loading[line_name] = p0 / s_nom if s_nom > 0 else 0
-
-    # --- Figure setup ---
-    kommune_polys = load_kommune_boundaries()
-    fig, ax = plt.subplots(1, 1, figsize=figsize)
-    ax.set_facecolor('#F5F5F5')
-
-    # Compute aspect ratio for circular correction
-    # At ~59.5°N, 1° longitude ≈ cos(59.5°) × 1° latitude
-    # aspect = 1  # approximate for Telemark
-    # ax.set_aspect(aspect)
-    
-    # Geographic correction for lon/lat plotting
-    # Around Telemark, one degree longitude is shorter than one degree latitude
-    mean_lat = np.mean([lat for lat, lon in bus_latlon.values()])
-    lon_correction = np.cos(np.deg2rad(mean_lat))
-
-    # Safety guard
-    if lon_correction <= 0 or np.isnan(lon_correction):
-        lon_correction = np.cos(np.deg2rad(59.5))
-
-    # Make map distances look correct
-    ax.set_aspect(1.0 / lon_correction)
-
     # Kommune boundaries
     for km in kommune_polys:
         ax.fill(km['lons'], km['lats'], color='#EEEEEE',
                 edgecolor='#BDBDBD', linewidth=0.5, zorder=1)
 
-    # --- Draw lines with loading ---
-    for line_name in network.lines.index:
-        bus0 = network.lines.loc[line_name, 'bus0']
-        bus1 = network.lines.loc[line_name, 'bus1']
+    # Lines colored by loading
+    for _, row in lines_df.iterrows():
+        line_name = row['line']
+        bus0, bus1 = row['bus0'], row['bus1']
+        s_nom = row['s_nom']
+
         if bus0 not in bus_latlon or bus1 not in bus_latlon:
             continue
 
         lat0, lon0 = bus_latlon[bus0]
         lat1, lon1 = bus_latlon[bus1]
-        s_nom = network.lines.loc[line_name, 's_nom']
         v = get_line_voltage(s_nom)
-
         loading = line_loading.get(line_name, 0)
 
         if show_line_loading and loading > 0:
-            # Color by loading: green → yellow → red
             if loading >= 0.9:
-                lcolor = '#C62828'    # Dark red
-                lwidth = VOLTAGE_WIDTHS.get(v, 0.8) * 2.0
-                lalpha = 0.85
+                lcolor, lwidth, lalpha = '#C62828', VOLTAGE_WIDTHS.get(v, 0.8) * 2.0, 0.85
             elif loading >= 0.7:
-                lcolor = '#EF6C00'    # Orange
-                lwidth = VOLTAGE_WIDTHS.get(v, 0.8) * 1.5
-                lalpha = 0.7
+                lcolor, lwidth, lalpha = '#EF6C00', VOLTAGE_WIDTHS.get(v, 0.8) * 1.5, 0.7
             elif loading >= 0.5:
-                lcolor = '#F9A825'    # Yellow
-                lwidth = VOLTAGE_WIDTHS.get(v, 0.8) * 1.2
-                lalpha = 0.6
+                lcolor, lwidth, lalpha = '#F9A825', VOLTAGE_WIDTHS.get(v, 0.8) * 1.2, 0.6
             else:
-                lcolor = '#4CAF50'    # Green
-                lwidth = VOLTAGE_WIDTHS.get(v, 0.8)
-                lalpha = 0.4
+                lcolor, lwidth, lalpha = '#4CAF50', VOLTAGE_WIDTHS.get(v, 0.8), 0.4
         else:
             lcolor = VOLTAGE_COLORS.get(v, '#BDBDBD')
             lwidth = VOLTAGE_WIDTHS.get(v, 0.8)
@@ -427,70 +367,62 @@ def plot_bus_pie_map(network, snapshot_idx=0, scenario_name='',
                 solid_capstyle='round')
 
     # Transformer links (dashed, faint)
-    for link_name in network.links.index:
-        bus0 = network.links.loc[link_name, 'bus0']
-        bus1 = network.links.loc[link_name, 'bus1']
+    for _, row in links_df.iterrows():
+        bus0, bus1 = row['bus0'], row['bus1']
         if bus0 in bus_latlon and bus1 in bus_latlon:
             lat0, lon0 = bus_latlon[bus0]
             lat1, lon1 = bus_latlon[bus1]
             ax.plot([lon0, lon1], [lat0, lat1], color='#9E9E9E',
                     linewidth=0.4, linestyle='--', alpha=0.25, zorder=2)
-    
-    draw_flow_arrows(
-        ax, network, bus_latlon, snapshot,
-        line_loading=line_loading,
-        min_loading_for_arrow=0.15,
-        major_only=major_only_arrows
-        )
-    
-    
-    # --- Draw pie charts (largest first so small ones on top) ---
-    sorted_buses = sorted(bus_totals.items(), key=lambda x: -x[1])
 
+    # Flow arrows
+    _draw_flow_arrows_from_data(
+        ax, lines_df, bus_latlon, line_flows_snapshot, line_loading,
+        min_loading_for_arrow=0.15, major_only=major_only_arrows
+    )
+
+    # Pie charts (largest first so small ones render on top)
+    sorted_buses = sorted(bus_totals.items(), key=lambda x: -x[1])
     for bus, total in sorted_buses:
-        if bus not in bus_latlon: continue
+        if bus not in bus_latlon:
+            continue
         lat, lon = bus_latlon[bus]
         data = bus_data[bus]
-        #r_lat = scale_radius(total)         # radius in latitude degrees
-        #r_lon = r_lat / aspect              # squash horizontally for display
+        r_lat = scale_radius(total)
+        r_lon = r_lat / lon_correction
 
-        r_lat = scale_radius(total)         # radius in latitude degrees
-        r_lon = r_lat / lon_correction      # wider in lon so pie looks circular on map
-
-        # Build slices
         sizes, colors = [], []
         for cat in ['industry', 'datacenter', 'business', 'households', 'other']:
             val = data['demand'].get(cat, 0)
             if val > 0.1:
-                sizes.append(val); colors.append(CATEGORY_COLORS[cat])
+                sizes.append(val)
+                colors.append(CATEGORY_COLORS[cat])
         for cat in ['hydro', 'nuclear', 'solar', 'external']:
             val = data['generation'].get(cat, 0)
             if val > 0.1:
-                sizes.append(val); colors.append(CATEGORY_COLORS[cat])
+                sizes.append(val)
+                colors.append(CATEGORY_COLORS[cat])
 
-        if not sizes: continue
+        if not sizes:
+            continue
 
-        # Draw wedges with elliptical correction so they LOOK circular
         total_val = sum(sizes)
         start_angle = 90
         for size, color in zip(sizes, colors):
-            if size <= 0: continue
+            if size <= 0:
+                continue
             angle = 360 * size / total_val
             theta1 = start_angle - angle
             theta2 = start_angle
-
-            # Use an Ellipse-based wedge approach:
-            # Draw arc manually as a filled polygon
             n_pts = max(4, int(angle / 3))
             angles_rad = np.linspace(math.radians(theta1), math.radians(theta2), n_pts)
             xs = [lon] + [lon + r_lon * math.cos(a) for a in angles_rad] + [lon]
             ys = [lat] + [lat + r_lat * math.sin(a) for a in angles_rad] + [lat]
-
             ax.fill(xs, ys, facecolor=color, edgecolor='white',
                     linewidth=0.4, zorder=10)
             start_angle -= angle
 
-    # --- Labels for major buses ---
+    # Labels for major buses
     major_buses = [
         'Rød_132', 'Porsgrunn_132', 'Grenland_420', 'Herøy_132',
         'Bamble', 'Brevik', 'Tokke', 'Vinje', 'Songa',
@@ -512,17 +444,17 @@ def plot_bus_pie_map(network, snapshot_idx=0, scenario_name='',
                               edgecolor='none', alpha=0.8),
                     zorder=15)
 
-    # --- Legend ---
+    # Legend
     legend_demand = [
-        mpatches.Patch(fc=COLOR_INDUSTRY, ec='white', label='Industry'),
+        mpatches.Patch(fc=COLOR_INDUSTRY,   ec='white', label='Industry'),
         mpatches.Patch(fc=COLOR_DATACENTER, ec='white', label='Datacenter'),
-        mpatches.Patch(fc=COLOR_BUSINESS, ec='white', label='Business'),
+        mpatches.Patch(fc=COLOR_BUSINESS,   ec='white', label='Business'),
         mpatches.Patch(fc=COLOR_HOUSEHOLDS, ec='white', label='Households'),
     ]
     legend_gen = [
-        mpatches.Patch(fc=COLOR_HYDRO, ec='white', label='Hydro'),
-        mpatches.Patch(fc=COLOR_NUCLEAR, ec='white', label='Nuclear'),
-        mpatches.Patch(fc=COLOR_SOLAR, ec='white', label='Solar'),
+        mpatches.Patch(fc=COLOR_HYDRO,    ec='white', label='Hydro'),
+        mpatches.Patch(fc=COLOR_NUCLEAR,  ec='white', label='Nuclear'),
+        mpatches.Patch(fc=COLOR_SOLAR,    ec='white', label='Solar'),
     ]
     legend_lines = [
         mlines.Line2D([], [], color='#4CAF50', lw=1.5, label='<50% loaded'),
@@ -530,26 +462,21 @@ def plot_bus_pie_map(network, snapshot_idx=0, scenario_name='',
         mlines.Line2D([], [], color='#EF6C00', lw=2.5, label='70-90%'),
         mlines.Line2D([], [], color='#C62828', lw=3.0, label='>90%'),
     ]
+    all_handles = (legend_demand + legend_gen
+                   + [mlines.Line2D([], [], color='none', label='')]
+                   + legend_lines)
+    ax.legend(handles=all_handles, loc='lower left', fontsize=7,
+              framealpha=0.95, edgecolor='#CCCCCC',
+              title='  Demand              Generation          Line loading',
+              title_fontsize=7.5, ncol=3, columnspacing=1.2,
+              handlelength=1.2, handleheight=1.0)
 
-    # Two-column legend
-    all_handles = legend_demand + legend_gen + [
-        mlines.Line2D([], [], color='none', label=''),  # spacer
-    ] + legend_lines
-
-    leg = ax.legend(handles=all_handles, loc='lower left', fontsize=7,
-                    framealpha=0.95, edgecolor='#CCCCCC',
-                    title='  Demand              Generation          Line loading',
-                    title_fontsize=7.5, ncol=3, columnspacing=1.2,
-                    handlelength=1.2, handleheight=1.0)
-
-    # --- Title ---
-    snap_str = str(snapshot)[:16]
+    # Title
     title = 'Telemark Power Grid — Bus Dispatch Snapshot'
     if scenario_name:
-        title += f'\n{scenario_name} — Hour: {snap_str}'
+        title += f'\n{scenario_name} — Hour: {snapshot_str}'
     else:
-        title += f'\nHour: {snap_str}'
-
+        title += f'\nHour: {snapshot_str}'
     ax.set_title(title, fontsize=13, fontweight='bold', pad=12)
     ax.set_xlabel('Longitude', fontsize=10)
     ax.set_ylabel('Latitude', fontsize=10)
@@ -558,8 +485,61 @@ def plot_bus_pie_map(network, snapshot_idx=0, scenario_name='',
         ax.set_xlim(xlim)
     if ylim is not None:
         ax.set_ylim(ylim)
-    plt.tight_layout()
 
+
+# ============================================================================
+# MAIN PLOT — network-based (original interface, unchanged)
+# ============================================================================
+
+def plot_bus_pie_map(network, snapshot_idx=0, scenario_name='',
+                     output_path=None, figsize=(16, 18),
+                     min_pie_radius=0.012, max_pie_radius=0.065,
+                     show_line_loading=True,
+                     xlim=None, ylim=None,
+                     major_only_arrows=False):
+    """
+    Plot network map with circular bus pie charts and line loading.
+    Requires a solved PyPSA network object.
+    """
+    snapshot = network.snapshots[snapshot_idx]
+    snapshot_str = str(snapshot)[:16]
+    print(f"\n  Plotting bus pie map — snapshot {snapshot_idx}: {snapshot}")
+
+    bus_latlon = get_bus_latlon(network)
+    bus_data = aggregate_bus_data(network, snapshot_idx)
+
+    # Line loading and per-line flows at this snapshot
+    line_loading = {}
+    line_flows_snapshot = {}
+    if show_line_loading and not network.lines_t.p0.empty:
+        for line_name in network.lines.index:
+            if line_name in network.lines_t.p0.columns:
+                p0 = network.lines_t.p0.loc[snapshot, line_name]
+                s_nom = network.lines.loc[line_name, 's_nom']
+                line_loading[line_name] = abs(p0) / s_nom if s_nom > 0 else 0
+                line_flows_snapshot[line_name] = p0
+
+    # Build DataFrames from network (same shape as the CSV-exported versions)
+    lines_df = network.lines[['bus0', 'bus1', 's_nom']].copy()
+    lines_df.index.name = 'line'
+    lines_df = lines_df.reset_index()
+
+    links_df = network.links[['bus0', 'bus1']].copy()
+    links_df.index.name = 'link'
+    links_df = links_df.reset_index()
+
+    kommune_polys = load_kommune_boundaries()
+    fig, ax = plt.subplots(1, 1, figsize=figsize)
+
+    _draw_pie_map_core(
+        ax, bus_latlon, bus_data, lines_df, links_df,
+        line_loading, line_flows_snapshot, kommune_polys,
+        scenario_name, snapshot_str,
+        min_pie_radius, max_pie_radius,
+        show_line_loading, xlim, ylim, major_only_arrows
+    )
+
+    plt.tight_layout()
     if output_path:
         plt.savefig(output_path, dpi=200, bbox_inches='tight', facecolor='white')
         print(f"    Saved: {output_path}")
@@ -567,3 +547,115 @@ def plot_bus_pie_map(network, snapshot_idx=0, scenario_name='',
     return fig, ax
 
 
+# ============================================================================
+# MAIN PLOT — CSV-based (no PyPSA needed)
+# ============================================================================
+
+def plot_bus_pie_map_from_csv(scenario_name, snapshot_idx=0,
+                               scenario_name_label='',
+                               output_path=None, figsize=(16, 18),
+                               min_pie_radius=0.012, max_pie_radius=0.065,
+                               show_line_loading=True,
+                               xlim=None, ylim=None,
+                               major_only_arrows=False):
+    """
+    Plot bus pie map loading all data from exported CSVs.
+    No PyPSA network object required — can be called from TelemarkResultsPlotting.py.
+
+    Parameters
+    ----------
+    scenario_name       : str  e.g. '2_increased_demand'
+    snapshot_idx        : int  row index (0-based) — same as used in hourly_*.csv
+    scenario_name_label : str  human-readable label for the plot title
+    """
+    # --- Load network topology ---
+    buses_df  = pd.read_csv(RESULTS_DIR / 'network_buses.csv')
+    lines_df  = pd.read_csv(RESULTS_DIR / 'network_lines.csv')
+    links_df  = pd.read_csv(RESULTS_DIR / 'network_links.csv')
+
+    # --- Load OPF results ---
+    gen_p = pd.read_csv(RESULTS_DIR / f'generators-p_{scenario_name}.csv',
+                        index_col=0, parse_dates=True)
+    line_flows = pd.read_csv(RESULTS_DIR / f'line_flows_{scenario_name}.csv',
+                             index_col=0, parse_dates=True)
+
+    # --- Load scenario metadata ---
+    scenario_dir = SCENARIOS_DIR / scenario_name
+    generators_meta = pd.read_csv(scenario_dir / 'generators.csv', index_col=0)
+    loads_meta      = pd.read_csv(scenario_dir / 'loads.csv',      index_col=0)
+    loads_p_set     = pd.read_csv(scenario_dir / 'loads-p_set.csv',
+                                  index_col=0, parse_dates=True)
+
+    # --- Resolve snapshot timestamp ---
+    snapshot = gen_p.index[snapshot_idx]
+    snapshot_str = str(snapshot)[:16]
+    label = scenario_name_label or scenario_name
+    print(f"\n  Plotting bus pie map (CSV) — {label} — {snapshot_str}")
+
+    # --- Build bus lat/lon ---
+    bus_latlon = {}
+    for _, row in buses_df.iterrows():
+        if row['x_utm'] != 0 and row['y_utm'] != 0:
+            lat, lon = utm33_to_latlon(row['x_utm'], row['y_utm'])
+            bus_latlon[row['bus']] = (lat, lon)
+
+    # --- Aggregate bus demand and generation ---
+    all_buses = set(buses_df['bus'])
+    bus_data = {bus: {'demand': {}, 'generation': {}} for bus in all_buses}
+
+    for load_name in loads_meta.index:
+        bus = loads_meta.loc[load_name, 'bus']
+        cat = classify_load(load_name)
+        if load_name in loads_p_set.columns and snapshot in loads_p_set.index:
+            mw = loads_p_set.loc[snapshot, load_name]
+        elif 'p_set' in loads_meta.columns:
+            mw = loads_meta.loc[load_name, 'p_set']
+        else:
+            mw = 0
+        if mw > 0.1 and bus in bus_data:
+            bus_data[bus]['demand'][cat] = bus_data[bus]['demand'].get(cat, 0) + mw
+
+    for gen_name in generators_meta.index:
+        if gen_name.startswith('SHED_'):
+            continue
+        bus = generators_meta.loc[gen_name, 'bus']
+        carrier = generators_meta.loc[gen_name, 'carrier']
+        cat = classify_generator(gen_name, carrier)
+        if cat == 'skip':
+            continue
+        if gen_name in gen_p.columns and snapshot in gen_p.index:
+            mw = gen_p.loc[snapshot, gen_name]
+        else:
+            mw = 0
+        if mw > 0.1 and bus in bus_data:
+            bus_data[bus]['generation'][cat] = bus_data[bus]['generation'].get(cat, 0) + mw
+
+    # --- Line loading and flows at this snapshot ---
+    line_loading = {}
+    line_flows_snapshot = {}
+    if show_line_loading and snapshot in line_flows.index:
+        for _, row in lines_df.iterrows():
+            line_name = row['line']
+            s_nom = row['s_nom']
+            if line_name in line_flows.columns:
+                p0 = line_flows.loc[snapshot, line_name]
+                line_flows_snapshot[line_name] = p0
+                line_loading[line_name] = abs(p0) / s_nom if s_nom > 0 else 0
+
+    kommune_polys = load_kommune_boundaries()
+    fig, ax = plt.subplots(1, 1, figsize=figsize)
+
+    _draw_pie_map_core(
+        ax, bus_latlon, bus_data, lines_df, links_df,
+        line_loading, line_flows_snapshot, kommune_polys,
+        label, snapshot_str,
+        min_pie_radius, max_pie_radius,
+        show_line_loading, xlim, ylim, major_only_arrows
+    )
+
+    plt.tight_layout()
+    if output_path:
+        plt.savefig(output_path, dpi=200, bbox_inches='tight', facecolor='white')
+        print(f"    Saved: {output_path}")
+    plt.show()
+    return fig, ax

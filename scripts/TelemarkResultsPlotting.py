@@ -2,7 +2,6 @@
 """
 Telemark Power Grid - Results Plotting
 ======================================
-Create report-ready plots from exported hourly CSV results.
 
 Input:  results/hourly_*.csv
 Output: results/plots/
@@ -17,6 +16,8 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 import matplotlib.pyplot as plt
+
+from TelemarkBusPiePlot import plot_bus_pie_map_from_csv
 
 import math
 import struct
@@ -54,6 +55,26 @@ SCENARIO_LABELS = {
     '2_increased_demand': 'Increased demand',
     '3_colocated_smr': 'Co-located SMRs',
     '4_large_nuclear': 'Large nuclear',
+}
+
+GRENLAND_BUSES = [
+    'Herøy_132', 'Herøy_300', 'Porsgrunn_132', 'Porsgrunn_300',
+    'Grenland_132', 'Grenland_420', 'Rød_132', 'Rød_300', 'Rød_420',
+    'Bamble', 'Brevik', 'Brevik_24kV', 'Langesund', 'Myrene',
+    'RØNNINGEN_TRANSFORMATORSTASJON',
+]
+
+PLOT_SCENARIOS = [
+    '2_increased_demand',
+    '3_colocated_smr',
+    '4_large_nuclear',
+]
+
+SOURCE_COLORS = {
+    'Local hydro': '#1565C0',
+    'Local solar': '#FFC107',
+    'Local nuclear': '#7B1FA2',
+    'Supply from outside Grenland': '#E65100',
 }
 
 def load_hourly_results():
@@ -623,6 +644,274 @@ def plot_line_loading_map(scenario_name, snapshot_idx=0,
     plt.show()
     return fig, ax
 
+
+#New plots
+
+def load_dispatch_inputs():
+    """Load metadata + hourly dispatch/load CSVs needed for Grenland source plots."""
+    metadata_dir = BASE_DIR / "telemark_loaded_network"
+
+    generators = pd.read_csv(metadata_dir / "generators.csv", index_col=0)
+    loads = pd.read_csv(metadata_dir / "loads.csv", index_col=0)
+
+    gen_dispatch = {}
+    load_dispatch = {}
+
+    for scenario_name in PLOT_SCENARIOS:
+        gfile = RESULTS_DIR / f"generators-p_{scenario_name}.csv"
+        lfile = BASE_DIR / "scenarios" / scenario_name / "loads-p_set.csv"
+
+        if not gfile.exists():
+            print(f"WARNING: Missing {gfile}")
+            continue
+        if not lfile.exists():
+            print(f"WARNING: Missing {lfile}")
+            continue
+
+        gdf = pd.read_csv(gfile)
+        ldf = pd.read_csv(lfile, index_col=0)
+
+        # --- generators-p_*.csv ---
+        if 'snapshot' in gdf.columns:
+            gdf = gdf.rename(columns={'snapshot': 'timestamp'})
+        elif 'Unnamed: 0' in gdf.columns:
+            gdf = gdf.rename(columns={'Unnamed: 0': 'timestamp'})
+
+        gdf['timestamp'] = pd.to_datetime(gdf['timestamp'])
+
+        # --- loads-p_set.csv ---
+        # In PyPSA exports, snapshots are usually stored as the index
+        ldf.index = pd.to_datetime(ldf.index)
+        ldf = ldf.reset_index().rename(columns={'index': 'timestamp'})
+
+        gen_dispatch[scenario_name] = gdf
+        load_dispatch[scenario_name] = ldf
+
+        print(f"Loaded {gfile.name}: {gdf.shape}")
+        print(f"Loaded {scenario_name}/loads-p_set.csv: {ldf.shape}")
+
+    return generators, loads, gen_dispatch, load_dispatch
+
+
+def get_grenland_generators(generators_df):
+    """Return Grenland generators split by carrier."""
+    g = generators_df.copy()
+    g = g[g['bus'].isin(GRENLAND_BUSES)]
+
+    hydro = g[g['carrier'] == 'hydro'].index.tolist()
+    solar = g[g['carrier'] == 'solar'].index.tolist()
+    nuclear = g[g['carrier'] == 'nuclear'].index.tolist()
+
+    return {
+        'hydro': hydro,
+        'solar': solar,
+        'nuclear': nuclear,
+    }
+
+
+def get_grenland_loads(loads_df):
+    """Return load names connected to Grenland buses."""
+    l = loads_df.copy()
+    l = l[l['bus'].isin(GRENLAND_BUSES)]
+    return l.index.tolist()
+
+
+def build_grenland_supply_timeseries(generators_df, loads_df, gen_dispatch_dict, load_dispatch_dict):
+    """
+    Build Grenland hourly supply breakdown per scenario:
+    demand, local hydro, local solar, local nuclear,
+    and residual supply from outside Grenland.
+    """
+    grenland_gens = get_grenland_generators(generators_df)
+    grenland_loads = get_grenland_loads(loads_df)
+
+    out = {}
+
+    for scenario_name in PLOT_SCENARIOS:
+        if scenario_name not in gen_dispatch_dict or scenario_name not in load_dispatch_dict:
+            continue
+
+        gdf = gen_dispatch_dict[scenario_name].copy()
+        ldf = load_dispatch_dict[scenario_name].copy()
+
+        hydro_cols = [c for c in grenland_gens['hydro'] if c in gdf.columns]
+        solar_cols = [c for c in grenland_gens['solar'] if c in gdf.columns]
+        nuclear_cols = [c for c in grenland_gens['nuclear'] if c in gdf.columns]
+        load_cols = [c for c in grenland_loads if c in ldf.columns]
+
+        local_hydro = gdf[hydro_cols].sum(axis=1) if hydro_cols else pd.Series(0.0, index=gdf.index)
+        local_solar = gdf[solar_cols].sum(axis=1) if solar_cols else pd.Series(0.0, index=gdf.index)
+        local_nuclear = gdf[nuclear_cols].sum(axis=1) if nuclear_cols else pd.Series(0.0, index=gdf.index)
+        demand = ldf[load_cols].sum(axis=1) if load_cols else pd.Series(0.0, index=ldf.index)
+
+        local_gen = local_hydro + local_solar + local_nuclear
+        outside_supply = (demand - local_gen).clip(lower=0)
+
+        df = pd.DataFrame({
+            'timestamp': gdf['timestamp'].values,
+            'Demand': demand.values,
+            'Local hydro': local_hydro.values,
+            'Local solar': local_solar.values,
+            'Local nuclear': local_nuclear.values,
+            'Supply from outside Grenland': outside_supply.values,
+        })
+
+        out[scenario_name] = df
+
+    return out
+
+
+def find_grenland_extreme_hours(grenland_results_dict, reference_scenario='2_increased_demand'):
+    """Find least-demand and peak-demand hour based on Grenland demand."""
+    df = grenland_results_dict[reference_scenario].copy()
+
+    peak_idx = df['Demand'].idxmax()
+    low_idx = df['Demand'].idxmin()
+
+    return {
+        'low': {
+            'idx': low_idx,
+            'timestamp': df.loc[low_idx, 'timestamp'],
+        },
+        'peak': {
+            'idx': peak_idx,
+            'timestamp': df.loc[peak_idx, 'timestamp'],
+        },
+    }
+
+
+def plot_grenland_supply_extremes(grenland_results_dict, extreme_hours, output_dir):
+    """
+    Plot 2x3 daily stacked supply charts:
+    - top row: day containing least-demand hour
+    - bottom row: day containing peak-demand hour
+    - columns: selected scenarios
+
+    This plot shows local Grenland generation and residual supply
+    from outside the Grenland area.
+    """
+
+    fig, axes = plt.subplots(2, 3, figsize=(15, 8), sharey=True)
+    row_keys = ['low', 'peak']
+    row_titles = ['Least-demand day', 'Peak-demand day']
+
+    for col, scenario_name in enumerate(PLOT_SCENARIOS):
+        df = grenland_results_dict[scenario_name].copy()
+        df['timestamp'] = pd.to_datetime(df['timestamp'])
+        df = df.sort_values('timestamp').reset_index(drop=True)
+
+        for row, row_key in enumerate(row_keys):
+            ax = axes[row, col]
+
+            target_ts = pd.to_datetime(extreme_hours[row_key]['timestamp'])
+            day_start = target_ts.normalize()
+            day_end = day_start + pd.Timedelta(days=1)
+
+            day_df = df[(df['timestamp'] >= day_start) & (df['timestamp'] < day_end)].copy()
+
+            if day_df.empty:
+                ax.text(0.5, 0.5, "No data", ha='center', va='center', transform=ax.transAxes)
+                continue
+
+            x = np.arange(len(day_df))
+
+            local_hydro = day_df['Local hydro'].values
+            local_solar = day_df['Local solar'].values
+            local_nuclear = day_df['Local nuclear'].values
+            outside_supply = day_df['Supply from outside Grenland'].values
+            demand = day_df['Demand'].values
+
+            if row == 0 and col == 0:
+                ax.stackplot(
+                    x,
+                    local_hydro,
+                    local_solar,
+                    local_nuclear,
+                    outside_supply,
+                    labels=[
+                        'Local hydro',
+                        'Local solar',
+                        'Local nuclear',
+                        'Supply from outside Grenland'
+                    ],
+                    colors=[
+                        SOURCE_COLORS['Local hydro'],
+                        SOURCE_COLORS['Local solar'],
+                        SOURCE_COLORS['Local nuclear'],
+                        SOURCE_COLORS['Supply from outside Grenland'],
+                    ],
+                    alpha=0.95
+                )
+            else:
+                ax.stackplot(
+                    x,
+                    local_hydro,
+                    local_solar,
+                    local_nuclear,
+                    outside_supply,
+                    colors=[
+                        SOURCE_COLORS['Local hydro'],
+                        SOURCE_COLORS['Local solar'],
+                        SOURCE_COLORS['Local nuclear'],
+                        SOURCE_COLORS['Supply from outside Grenland'],
+                    ],
+                    alpha=0.95
+                )
+
+            ax.plot(
+                x, demand,
+                color='black',
+                linestyle='--',
+                linewidth=1.6,
+                label='Demand' if (row == 0 and col == 0) else None,
+                zorder=5
+            )
+
+            hour_labels = [ts.strftime('%H:%M') for ts in day_df['timestamp']]
+            tick_idx = np.arange(0, len(day_df), 3)
+            ax.set_xticks(tick_idx)
+            ax.set_xticklabels([hour_labels[i] for i in tick_idx], rotation=45, fontsize=8)
+
+            if row == 0:
+                ax.set_title(SCENARIO_LABELS[scenario_name], fontsize=11, fontweight='bold')
+
+            if col == 0:
+                ax.set_ylabel(f"{row_titles[row]}\nPower (MW)", fontsize=10)
+
+            date_str = day_start.strftime('%d %b')
+            ax.text(
+                0.02, 0.95,
+                date_str,
+                transform=ax.transAxes,
+                ha='left', va='top',
+                fontsize=9, fontweight='bold',
+                bbox=dict(boxstyle='round,pad=0.2', facecolor='white', edgecolor='none', alpha=0.8)
+            )
+
+            ax.grid(axis='y', alpha=0.3)
+            ax.spines['top'].set_visible(False)
+            ax.spines['right'].set_visible(False)
+
+    handles, labels = axes[0, 0].get_legend_handles_labels()
+    fig.legend(handles, labels, loc='upper center', ncol=5, framealpha=0.95, fontsize=10)
+
+    fig.suptitle(
+        'Grenland area hourly supply mix on least-demand and peak-demand day',
+        fontsize=15,
+        fontweight='bold',
+        y=0.98
+    )
+
+    plt.tight_layout(rect=[0, 0, 1, 0.92])
+    plt.savefig(
+        os.path.join(output_dir, 'plots', 'grenland_supply_extreme_days.png'),
+        dpi=200,
+        bbox_inches='tight',
+        facecolor='white'
+    )
+    print("  Saved: grenland_supply_extreme_days.png")
+    plt.show()
+
 # ---------------------------------------------------------------------
 # Main
 # ---------------------------------------------------------------------
@@ -639,7 +928,21 @@ def main():
     if not hourly_results:
         print("No hourly result CSVs found.")
         return
+    
+    generators_df, loads_df, gen_dispatch_dict, load_dispatch_dict = load_dispatch_inputs()
 
+    grenland_results = build_grenland_supply_timeseries(
+        generators_df,
+        loads_df,
+        gen_dispatch_dict,
+        load_dispatch_dict
+        )
+
+    extreme_hours = find_grenland_extreme_hours(
+        grenland_results,
+        reference_scenario='2_increased_demand'
+        )
+    
     print("\n" + "=" * 60)
     print("GENERATING PLOTS")
     print("=" * 60)
@@ -649,6 +952,7 @@ def main():
     #plot_net_import_duration(hourly_results, RESULTS_DIR)
     plot_monthly_energy_balance(hourly_results, RESULTS_DIR)
     plot_grenland_balance(hourly_results, RESULTS_DIR)
+    #plot_grenland_supply_extremes(grenland_results, extreme_hours, RESULTS_DIR)
     
     # Find peak demand hour index
     peak_df = hourly_results.get('2_increased_demand')
@@ -662,6 +966,20 @@ def main():
             snapshot_idx=peak_idx,
             output_path=str(RESULTS_DIR / 'plots' / f'line_loading_{scenario_name}.png'),
             show_arrows=True,
+        )
+
+    for scenario_name in SCENARIO_NAMES:
+        plot_bus_pie_map_from_csv(
+            scenario_name,
+            snapshot_idx=peak_idx,
+            scenario_name_label=SCENARIO_LABELS.get(scenario_name, scenario_name),
+            output_path=str(RESULTS_DIR / 'plots' / f'bus_pie_{scenario_name}_grenland.png'),
+            figsize=(12, 10),
+            xlim=(9.2, 9.85),
+            ylim=(58.98, 59.33),
+            major_only_arrows=False,
+            min_pie_radius=0.003,
+            max_pie_radius=0.022,
         )
 
     print("\n" + "=" * 60)
