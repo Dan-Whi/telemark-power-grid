@@ -33,5 +33,5 @@ Thumbs.db
 telemark_pypsa_export/
 telemark_buses.csv
 *.png
-data/consumption_norway.csv
+!scripts/telemark_grid_map.png
 data/consumption_norway.csv

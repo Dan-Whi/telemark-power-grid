@@ -6,6 +6,8 @@ A PyPSA-based power system model of the Telemark region in Norway, investigating
 
 This project models the transmission (420/300 kV) and regional (132/66 kV) power grid in Telemark county using [PyPSA](https://pypsa.org/). The model runs hourly optimal power flow (8,784 hours) across four scenarios to evaluate how nuclear energy could support growing electricity demand in the Grenland industrial area.
 
+![Telemark power grid network topology](scripts/telemark_grid_map.png)
+
 ### Key results
 
 | Scenario | Demand (GWh) | Hydro (GWh) | Nuclear (GWh) | Net Import (GWh) | Import share | Load shedding |
@@ -47,7 +49,8 @@ Telemark_Model/
 │   ├── Kommunegrense_N250.csv/.shp
 │   ├── consumption_norway.csv              # Hourly consumption (not in git)
 │   ├── hydro_availability.txt              # Hourly hydro availability (0-1)
-│   └── solar_availability.txt              # Hourly solar availability (0-1)
+│   ├── solar_availability.txt              # Hourly solar availability (0-1)
+│   └── GUI_ENERGY_PRICES_*.csv            # Hourly NO2 day-ahead spot prices (ENTSO-E)
 ├── scripts/
 │   ├── TelemarkNetworkTopology.py          # Phase 1: Build network topology
 │   ├── TelemarkLoadAssignment.py           # Phase 2: Assign loads + availability profiles
@@ -70,7 +73,7 @@ Telemark_Model/
 Run scripts in sequence — each builds on the previous output:
 
 1. **TelemarkNetworkTopology.py** — Parses NVE shapefiles/CSVs, builds PyPSA network, creates geographic plots
-2. **TelemarkLoadAssignment.py** — Adds 2024 hourly municipal loads, applies hydro/solar availability profiles
+2. **TelemarkLoadAssignment.py** — Adds 2024 hourly municipal loads, applies hydro/solar availability profiles, assigns hourly NO2 spot prices to external grid
 3. **TelemarkScenarios.py** — Creates four scenario variants with scaled demand and nuclear generation
 4. **TelemarkAnalysis.py** — Runs linear OPF (8,784 hours per scenario), produces comparison tables and plots
 
@@ -81,6 +84,8 @@ Run scripts in sequence — each builds on the previous output:
 - **Boundaries**: Kartverket — kommune borders (N250)
 - **Consumption**: Hourly municipal data per group (households, industry, business)
 - **Availability profiles**: Hourly hydro profile from Elhub and hourly solar profile from PVGIS
+- **Marginal costs**: Technology cost assumptions from Frew et al. (2025), [SSRN 6467238](https://papers.ssrn.com/sol3/papers.cfm?abstract_id=6467238)
+- **Electricity spot prices**: Hourly NO2 day-ahead prices for 2024 from the [ENTSO-E Transparency Platform](https://transparency.entsoe.eu/)
 
 ## Load distribution
 

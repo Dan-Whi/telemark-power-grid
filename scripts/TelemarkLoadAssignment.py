@@ -40,6 +40,7 @@ OUTPUT_DIR = Path.home() / "Documents" / "MasterThesis" / "Telemark_Model" / "te
 
 CONSUMPTION_FILE = DATA_DIR / "consumption_norway.csv"
 BUS_METADATA_FILE = NETWORK_DIR / "bus_metadata.csv"
+SPOT_PRICE_FILE   = DATA_DIR / "GUI_ENERGY_PRICES_202312312300-202412312300.csv"
 
 # Telemark kommune numbers
 TELEMARK_KOMMUNER = {
@@ -440,6 +441,56 @@ def apply_availability_profiles(network, timestamps):
           f"{hydro_cap * hydro_profile.mean() * 8784 / 1000:.0f} GWh/year")
 
 # --------------------------------------------------------------------------
+# STEP 4: ADD SPOT PRICES TO EXTERNAL GRID GENERATORS
+# --------------------------------------------------------------------------
+
+def add_spot_prices(network, timestamps):
+    """
+    Apply hourly NO2 day-ahead spot prices as time-varying marginal cost
+    for all external_grid generators.  The LOPF will then import only when
+    the spot price is below the cost of local generation, and export when
+    it is profitable.
+    """
+    print("\n" + "=" * 60)
+    print("ADDING SPOT PRICES TO EXTERNAL GRID")
+    print("=" * 60)
+
+    df = pd.read_csv(SPOT_PRICE_FILE)
+
+    # Parse start time from the "DD/MM/YYYY HH:MM:SS (CET/CEST) - ..." range string
+    df['timestamp'] = pd.to_datetime(
+        df['MTU (CET/CEST)'].str.split(' - ').str[0].str.replace(r'\s*\(.*?\)', '', regex=True),
+        format='%d/%m/%Y %H:%M:%S'
+    )
+    df = df.set_index('timestamp').sort_index()
+    df = df[~df.index.duplicated(keep='first')]  # remove DST duplicate hour
+    price_series = df['Day-ahead Price (EUR/MWh)'].astype(float)
+
+    ts_index = pd.DatetimeIndex(timestamps)
+    price_series = price_series.reindex(ts_index)
+
+    missing = price_series.isna().sum()
+    if missing > 0:
+        print(f"  Warning: {missing} hours missing in price data — forward-filling")
+        price_series = price_series.ffill().bfill()
+
+    ext_gens = network.generators[network.generators.carrier == 'external_grid'].index
+    mc = pd.DataFrame(index=ts_index)
+    for gen in ext_gens:
+        mc[gen] = price_series.values
+
+    if network.generators_t.marginal_cost.empty:
+        network.generators_t.marginal_cost = mc
+    else:
+        network.generators_t.marginal_cost = pd.concat(
+            [network.generators_t.marginal_cost, mc], axis=1)
+
+    print(f"  {len(ext_gens)} external grid generators assigned hourly spot prices")
+    print(f"  Price range: {price_series.min():.2f} – {price_series.max():.2f} EUR/MWh")
+    print(f"  Annual average: {price_series.mean():.2f} EUR/MWh")
+
+
+# --------------------------------------------------------------------------
 # EXPORT
 # --------------------------------------------------------------------------
 
@@ -490,6 +541,9 @@ def main():
     
     # --- Apply availability profiles ---
     apply_availability_profiles(network, timestamps)
+
+    # --- Apply hourly spot prices to external grid ---
+    add_spot_prices(network, timestamps)
 
     # --- Export base case ---
     print("\n--- Exporting base case ---")

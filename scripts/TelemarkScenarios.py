@@ -191,7 +191,7 @@ def create_smr_scenario(network):
           bus=SMR_HEROYA_BUS,
           p_nom=SMR_CAPACITY_MW,
           carrier="nuclear",
-          marginal_cost=10)  # Low marginal cost, dispatches after hydro
+          marginal_cost=9.00)
     print(f"  SMR at {SMR_HEROYA_BUS}: {SMR_CAPACITY_MW:.0f} MW")
 
     # --- SMR at datacenter ---
@@ -200,7 +200,7 @@ def create_smr_scenario(network):
           bus=SMR_DATACENTER_BUS,
           p_nom=SMR_CAPACITY_MW,
           carrier="nuclear",
-          marginal_cost=10)
+          marginal_cost=9.00)
     print(f"  SMR at {SMR_DATACENTER_BUS}: {SMR_CAPACITY_MW:.0f} MW")
 
     total_nuclear = SMR_CAPACITY_MW * 2
@@ -234,7 +234,7 @@ def create_large_nuclear_scenario(network):
           bus=LARGE_NUCLEAR_BUS,
           p_nom=LARGE_NUCLEAR_MW,
           carrier="nuclear",
-          marginal_cost=10)
+          marginal_cost=9.00)
     print(f"  Nuclear plant at {LARGE_NUCLEAR_BUS}: {LARGE_NUCLEAR_MW:.0f} MW")
     print(f"  Total generation capacity: {n.generators['p_nom'].sum():.0f} MW")
 

@@ -953,7 +953,7 @@ def build_network(buses_df, transmission_lines, regional_lines,
     Does NOT include: loads, slack bus, or any solving.
     """
     network = pypsa.Network()
-    network.set_snapshots(pd.date_range("2026-01-01", periods=1, freq="h"))
+    network.set_snapshots(pd.date_range("2024-01-01", periods=1, freq="h"))
 
     print("\n" + "=" * 60)
     print("BUILDING NETWORK TOPOLOGY")
@@ -1307,7 +1307,7 @@ def build_network(buses_df, transmission_lines, regional_lines,
 
         network.add("Generator", gen_name, bus=pypsa_bus,
              p_nom=plant['capacity_mw'], carrier="hydro",
-             marginal_cost=5)
+             marginal_cost=12.5)
         gen_count += 1
 
     print(f"  {gen_count} hydro generators "
@@ -1359,7 +1359,7 @@ def build_network(buses_df, transmission_lines, regional_lines,
                 continue
             network.add("Generator", f"SOLAR_{plant['name']}",
              bus=pypsa_bus, p_nom=plant['capacity_mw'],
-             carrier="solar", marginal_cost=0)
+             carrier="solar", marginal_cost=0.01)
 
         print(f"  {solar_df['capacity_mw'].sum():.0f} MW solar")
     

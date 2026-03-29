@@ -16,6 +16,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 import matplotlib.pyplot as plt
+import matplotlib.dates as mdates
 
 from TelemarkBusPiePlot import plot_bus_pie_map_from_csv
 
@@ -308,6 +309,9 @@ def plot_grenland_balance(results_dict, output_dir):
 
         ax.set_title(SCENARIO_LABELS.get(scenario_name, scenario_name),
                      fontsize=10, fontweight='bold')
+        ax.xaxis.set_major_locator(mdates.MonthLocator())
+        ax.xaxis.set_major_formatter(mdates.DateFormatter('%d %b'))
+        ax.tick_params(axis='x', rotation=45, labelsize=8)
         ax.grid(alpha=0.3)
         ax.spines['top'].set_visible(False)
         ax.spines['right'].set_visible(False)
