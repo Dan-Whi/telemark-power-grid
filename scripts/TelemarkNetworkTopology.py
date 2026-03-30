@@ -1626,8 +1626,11 @@ def get_bus_coords(network, buses_df):
     # Internal buses — from buses_df with UTM coordinates
     for _, row in buses_df.iterrows():
         if pd.notna(row.get('x_utm')) and pd.notna(row.get('y_utm')):
-            lat, lon = utm33_to_latlon(row['x_utm'], row['y_utm'])
             bus_name = row.get('bus_id', row.get('name', ''))
+            # Skip EXT buses that were removed during cleanup
+            if bus_name.startswith('EXT_') and bus_name not in network.buses.index:
+                continue
+            lat, lon = utm33_to_latlon(row['x_utm'], row['y_utm'])
             bus_latlon[bus_name] = (lat, lon)
 
             # Also map voltage sub-buses to same location
@@ -1739,6 +1742,9 @@ def plot_network_map(network, buses_df, hydro_csv_path, hydro_shp_path,
                       markersize=5, label='Transformer station'),
         mlines.Line2D([], [], marker='o', color='w', markerfacecolor='#00ACC1',
                       markeredgecolor='#006064', markersize=6, label='Hydro plant'),
+        mlines.Line2D([], [], marker='^', color='w', markerfacecolor='#FF5722',
+                      markeredgecolor='#CC3D00', markeredgewidth=0.5, markersize=7,
+                      label='External grid connection'),
     ]
 
     # ========================
@@ -1819,7 +1825,7 @@ def plot_network_map(network, buses_df, hydro_csv_path, hydro_shp_path,
                     alpha=0.6, zorder=5)
 
     ax.legend(handles=legend_elements, loc='lower left', fontsize=8,
-              framealpha=0.95, edgecolor='#CCCCCC', title='Voltage levels',
+              framealpha=0.95, edgecolor='#CCCCCC', title='Legend',
               title_fontsize=9)
     ax.set_xlabel('Longitude', fontsize=10)
     ax.set_ylabel('Latitude', fontsize=10)
