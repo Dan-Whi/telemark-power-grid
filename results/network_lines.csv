@@ -24,10 +24,10 @@ Myrene - Meen 1,Hauen,Myrene,280.0
 Rød - Meen 1 del 2,Rød_132,Hauen,280.0
 Aamot-Libru,AAMOT,Libru_transformatorstasjon,100.0
 Bolvik-Tørdal 1,Grenland_132,Tørdal,280.0
-Meen - Knardalstrand,Roligheten_132,Hauen,280.0
+Meen - Knardalstrand,Knardalstrand_132,Hauen,280.0
 Hjartdøla - Rød,Hjartdøla,Rød_132,280.0
 G4,Grenland_132,Voll,280.0
-Bolvik -Knardalstrand 1.,Grenland_132,Roligheten_132,280.0
+Bolvik -Knardalstrand 1.,Grenland_132,Knardalstrand_132,280.0
 Gvarv - Kåsa bryteren del 2,Gvarv_66_kV_66,Vrangfoss_132_kV_66,100.0
 Såheim - Mår,Hydro_Rjukan_Næringspark,Rjukan_132,280.0
 Århus - Rød,Århus,Rød_132,280.0
@@ -54,7 +54,7 @@ Brevik - Langesund,Brevik_24kV,Langesund,280.0
 Vrangfoss - Knardalstrand,Grenland_132,Vrangfoss_132_kV_132,280.0
 Hauen - Kjørbekk 2,Kjørbekk,Hauen,280.0
 Bolvik - Rafnes del 1,Grenland_132,Voll,280.0
-Bolvik -Knardalstrand 2.,Grenland_132,Roligheten_132,280.0
+Bolvik -Knardalstrand 2.,Grenland_132,Knardalstrand_132,280.0
 Århus - Skotfoss,Skotfoss,Århus,280.0
 Tørdal-Einangsmoen 1,Einangsmoen,Tørdal,280.0
 Kjørbekk - Moflata 2,Kjørbekk,Moflata,280.0
@@ -66,7 +66,7 @@ TRød - Frogner,Rød_132,Frogner,280.0
 Mår - Såheim,Hydro_Rjukan_Næringspark,Rjukan_132,280.0
 Kåsa - Ulefoss,Vrangfoss_132_kV_66,Holla,100.0
 Hovholt - Brevik 1,Hovholt_132,Brevik,280.0
-Knardalstrand - Klyve,Roligheten_132,Klyve,280.0
+Knardalstrand - Klyve,Knardalstrand_132,Klyve,280.0
 Myrene - Meen 2,Hauen,Myrene,280.0
 EINANGSMOEN - SKRIMSDALEN,SKRIMSDALEN,Einangsmoen,280.0
 LIO-ÅMOT,LIO_66,AAMOT,100.0
@@ -79,6 +79,10 @@ Tordal_Einangsmoen_132_parallel_manual,Tørdal,Einangsmoen,280.0
 Einangsmoen_Skrimsdalen_132_parallel_manual,Einangsmoen,SKRIMSDALEN,280.0
 SKRIMSDALEN_EXT_Bjorgedalen_manual,SKRIMSDALEN,EXT_Bjørgedalen,280.0
 Opdalen_Sørtveit_cable,Opdalen,Sørtveit_132,280.0
-Herøya_Knardalstrand_cable,Roligheten_145,Herøy_132,300.0
+Knardalstrand_Heroya2_cable_1,Knardalstrand_132,Herøya_2_132,280.0
+Knardalstrand_Heroya2_cable_2,Knardalstrand_132,Herøya_2_132,280.0
+Knardalstrand_Roligheten_cable,Knardalstrand_132,Roligheten_132,280.0
+Knardalstrand_Heroya1_cable,Knardalstrand_132,Herøya_1_132,280.0
+Heroya1_Heroya3_cable,Herøya_1_132,Herøy_132,280.0
 Brevik_24kV_cable,Brevik_24kV,Brevik,100.0
 Langesund_Brevik_cable,Langesund,Brevik,100.0

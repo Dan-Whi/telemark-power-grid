@@ -425,6 +425,7 @@ def _draw_pie_map_core(ax, bus_latlon, bus_data, lines_df, links_df,
     # Labels for major buses
     major_buses = [
         'Rød_132', 'Porsgrunn_132', 'Grenland_420', 'Herøy_132',
+        'Herøya_1_132', 'Herøya_2_132', 'Knardalstrand_132',
         'Bamble', 'Brevik', 'Tokke', 'Vinje', 'Songa',
         'Rjukan_132', 'Vemorktoppen_300', 'TINNESGATA', 'Flatin',
         'Sørtveit_420', 'Hovholt_132', 'Einangsmoen',

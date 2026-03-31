@@ -79,9 +79,9 @@ GROUP_MAP = {
 
 # Industry loads that go to specific buses instead of being distributed
 INDUSTRY_BUS_OVERRIDES = {
-    4001: {  # Porsgrunn
-        'buses': ['Herøy_132'],
-        'shares': [1.0],
+    4001: {  # Porsgrunn — distributed across Herøya island buses
+        'buses': ['Herøy_132', 'Herøya_1_132', 'Herøya_2_132'],
+        'shares': [0.4, 0.2, 0.4],  # proportional to cable capacity feeding each bus
     },
     4012: {  # Bamble
         'buses': ['RØNNINGEN_TRANSFORMATORSTASJON', 'Brevik'],

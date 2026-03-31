@@ -10,29 +10,29 @@ This project models the transmission (420/300 kV) and regional (132/66 kV) power
 
 ### Key results
 
-| Scenario | Demand (GWh) | Hydro (GWh) | Nuclear (GWh) | Net Import (GWh) | Import share | Load shedding |
-|----------|-------------|-------------|---------------|-------------------|-------------|---------------|
-| Base case | 5,479 | 14,952 | 0 | -9,494 (export) | 0% | 0 |
-| Increased demand | 17,820 | 14,952 | 0 | +2,839 | 17.1% | 8.4 GWh |
-| Co-located SMRs | 17,820 | 14,952 | 5,270 | -2,423 (export) | 2.2% | 0 |
-| Large nuclear | 17,820 | 14,952 | 8,784 | -5,945 (export) | 0.1% | 8.4 GWh |
+| Scenario | Demand (GWh) | Hydro (GWh) | Nuclear (GWh) | Net Import (GWh) | Import share |
+|----------|-------------|-------------|---------------|-------------------|-------------|
+| Base case | 5,479 | 14,278 | 0 | -8,818 (export) | 6.4% |
+| Increased demand | 17,820 | 14,278 | 0 | +3,523 | 20.9% |
+| Co-located SMRs | 17,820 | 14,278 | 4,507 | -983 (export) | 9.0% |
+| Large nuclear | 17,820 | 14,278 | 7,511 | -3,988 (export) | 7.8% |
 
 ## Model components
 
-- **86 buses** across 5 voltage levels (420, 300, 145, 132, 66 kV)
-- **95 overhead lines** totalling 1,862 km
-- **15 transformer links** connecting voltage levels
+- **75 buses** across 5 voltage levels (420, 300, 145, 132, 66 kV)
+- **87 overhead lines and cables** totalling ~1,800 km
+- **14 transformer links** connecting voltage levels
 - **120 hydro generators** (2,677 MW) with hourly availability profiles
 - **2 solar generators** (20 MW) with hourly irradiance profiles
 - **24 external grid connections** for power exchange
-- **143 hourly load profiles** from real 2024 municipal consumption data (5,479 GWh)
+- **145 hourly load profiles** from real 2024 municipal consumption data (5,479 GWh)
 
 ## Scenarios
 
 1. **Base case** — Current 2024 demand with existing hydro + solar generation
-2. **Increased demand** — Porsgrunn industry ×4.12, Bamble industry ×2.16, Google datacenter 672 MW at Rød
-3. **Co-located SMRs** — Increased demand + 300 MW SMR at Herøya + 300 MW SMR at Rød
-4. **Large nuclear** — Increased demand + 1000 MW conventional nuclear at Grenland (420 kV)
+2. **Increased demand** — Porsgrunn industry ×4.12, Bamble industry ×2.16, datacenter 840 MW (80% CF) at Rød
+3. **Co-located SMRs** — Increased demand + 2×300 MW SMR at Herøya and Rød (90% CF, 34-day planned outage)
+4. **Large nuclear** — Increased demand + 1000 MW conventional nuclear at Grenland 420 kV (90% CF, 34-day planned outage)
 
 ## Project structure
 
@@ -55,7 +55,9 @@ Telemark_Model/
 │   ├── TelemarkNetworkTopology.py          # Phase 1: Build network topology
 │   ├── TelemarkLoadAssignment.py           # Phase 2: Assign loads + availability profiles
 │   ├── TelemarkScenarios.py               # Phase 3: Define demand/generation scenarios
-│   └── TelemarkAnalysis.py                # Phase 4: Run OPF + produce results
+│   ├── TelemarkAnalysis.py                # Phase 4: Run OPF + produce results
+│   ├── TelemarkResultsPlotting.py         # Dispatch, import/export, and line loading plots
+│   └── TelemarkBusPiePlot.py              # Network map with generation/demand pie charts
 ├── telemark_pypsa_export/                  # Exported network topology
 ├── telemark_loaded_network/                # Network with loads + profiles
 ├── scenarios/                              # Scenario network variants
@@ -74,8 +76,10 @@ Run scripts in sequence — each builds on the previous output:
 
 1. **TelemarkNetworkTopology.py** — Parses NVE shapefiles/CSVs, builds PyPSA network, creates geographic plots
 2. **TelemarkLoadAssignment.py** — Adds 2024 hourly municipal loads, applies hydro/solar availability profiles, assigns hourly NO2 spot prices to external grid
-3. **TelemarkScenarios.py** — Creates four scenario variants with scaled demand and nuclear generation
-4. **TelemarkAnalysis.py** — Runs linear OPF (8,784 hours per scenario), produces comparison tables and plots
+3. **TelemarkScenarios.py** — Creates four scenario variants with scaled demand and nuclear generation (with 90% CF availability profile and planned outage)
+4. **TelemarkAnalysis.py** — Runs linear OPF (8,784 hours per scenario), produces comparison tables and CSVs
+5. **TelemarkResultsPlotting.py** — Generates dispatch, line loading, and import/export plots from results CSVs
+6. **TelemarkBusPiePlot.py** — Generates network map overlays with generation/demand pie charts per bus
 
 ## Data sources
 
@@ -89,10 +93,11 @@ Run scripts in sequence — each builds on the previous output:
 
 ## Load distribution
 
-- **Industry in Porsgrunn** → Herøy_132 (Herøya industrial area)
+- **Industry in Porsgrunn** → Split across Herøy_132 (40%), Herøya_1_132 (20%), Herøya_2_132 (40%)
 - **Industry in Bamble** → Split 50/50 between RØNNINGEN and Brevik
 - **Households and business** → Distributed evenly across buses in each kommune
-- Manual underground cable connections: Opdalen-Sørtveit, Herøya-Knardalstrand, Brevik-Brevik_24kV, Brevik-Langesund
+- **Datacenter at Rød** → 840 MW nameplate at 80% utilisation (672 MW)
+- Manual underground cable connections: Opdalen–Sørtveit, Knardalstrand–Herøya 1, Knardalstrand–Herøya 2, Knardalstrand–Roligheten, Herøya 1–Herøy, Brevik–Brevik_24kV, Brevik–Langesund
 
 ## Requirements
 

@@ -346,7 +346,9 @@ def identify_bottlenecks(line_stats, scenario_name, threshold_pct=80):
 
 # Define Grenland area buses (industrial core)
 GRENLAND_BUSES = [
-    'Herøy_132', 'Herøy_300', 'Porsgrunn_132', 'Porsgrunn_300',
+    'Herøy_132', 'Herøy_300', 'Herøya_1_132', 'Herøya_2_132',
+    'Knardalstrand_132', 'Roligheten_132',
+    'Porsgrunn_132', 'Porsgrunn_300',
     'Grenland_132', 'Grenland_420', 'Rød_132', 'Rød_300', 'Rød_420',
     'Bamble', 'Brevik', 'Brevik_24kV', 'Langesund', 'Myrene',
     'RØNNINGEN_TRANSFORMATORSTASJON',

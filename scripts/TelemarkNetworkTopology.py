@@ -120,6 +120,9 @@ SAFE_REMOVE_BUSES = [
     'EXT_Dolven',
     'EXT_Solum',
     
+    # Roligheten 145kV is incorrect — actual voltage is 132 kV (OpenInfraMap)
+    'Roligheten_145',
+
     # Radial ext buses removal
     "EXT_BRÅTEN",
     "EXT_S_66_T_BRÅTEN",
@@ -597,6 +600,28 @@ def match_lines_to_buses(lines_df, buses_df, max_snap_dist=MAX_SNAP_DISTANCE):
               f"at same bus (will be skipped)")
 
     return lines_df, ext_df
+
+
+def latlon_to_utm33(lat, lon):
+    """Convert WGS84 lat/lon to EUREF89 UTM Zone 33N (x_easting, y_northing)."""
+    a = 6378137.0; f = 1/298.257223563; k0 = 0.9996
+    e = math.sqrt(2*f - f*f); e2 = e*e/(1 - e*e)
+    lon0 = math.radians(15)
+    lat_r = math.radians(lat); lon_r = math.radians(lon)
+    N = a / math.sqrt(1 - e*e * math.sin(lat_r)**2)
+    T = math.tan(lat_r)**2
+    C = e2 * math.cos(lat_r)**2
+    A = (lon_r - lon0) * math.cos(lat_r)
+    M = a * ((1 - e*e/4 - 3*e**4/64 - 5*e**6/256) * lat_r
+             - (3*e*e/8 + 3*e**4/32 + 45*e**6/1024) * math.sin(2*lat_r)
+             + (15*e**4/256 + 45*e**6/1024) * math.sin(4*lat_r)
+             - (35*e**6/3072) * math.sin(6*lat_r))
+    x = k0 * N * (A + (1-T+C)*A**3/6
+                   + (5-18*T+T*T+72*C-58*e2)*A**5/120) + 500000
+    y = k0 * (M + N * math.tan(lat_r) * (
+        A*A/2 + (5-T+9*C+4*C*C)*A**4/24
+        + (61-58*T+T*T+600*C-330*e2)*A**6/720))
+    return x, y
 
 
 def compute_line_impedance(voltage_kv, length_m):
@@ -1251,14 +1276,79 @@ def build_network(buses_df, transmission_lines, regional_lines,
                      length=0.1)
         print("  Added manual cable: Opdalen - Sørtveit (underground)")
     
-    # Roligheten (Knardalstrand) to Herøya — 145 kV industrial supply cables
-    # Three parallel underground cables, not in overhead line data
-    if 'Roligheten_145' in network.buses.index and 'Herøy_132' in network.buses.index:
-        network.add("Line", "Herøya_Knardalstrand_cable",
-                     bus0="Roligheten_145", bus1="Herøy_132",
-                     r=0.002, x=0.02, s_nom=300,
-                     length=2.0)
-        print("  Added manual cable: Roligheten 145kV - Herøy (underground)")
+    # ------------------------------------------------------------------
+    # Herøya area detailed topology (from OpenInfraMap verification)
+    # ------------------------------------------------------------------
+    # Knardalstrand is the mainland 132 kV switching station where overhead
+    # lines arrive. Cables then cross to the island (Roligheten, Herøya 1,
+    # Herøya 2). Herøy_132/300 (Herøya 3) already exists from NVE data.
+    # ------------------------------------------------------------------
+    print("\n  Rebuilding Herøya area topology (OpenInfraMap verified)...")
+
+    # Add new buses with coordinates converted from lat/lon
+    knardalstrand_xy = latlon_to_utm33(59.12902, 9.60897)
+    heroya2_xy = latlon_to_utm33(59.12323, 9.62193)
+    heroya1_xy = latlon_to_utm33(59.11804, 9.62887)
+
+    for bus_name, xy in [('Knardalstrand_132', knardalstrand_xy),
+                         ('Herøya_2_132', heroya2_xy),
+                         ('Herøya_1_132', heroya1_xy)]:
+        if bus_name not in network.buses.index:
+            network.add("Bus", bus_name, v_nom=132, x=xy[0], y=xy[1])
+            print(f"    Added bus: {bus_name}")
+
+    # Reroute existing lines that go to Roligheten_132 → Knardalstrand_132
+    # (mainland overhead lines actually terminate at Knardalstrand, not Roligheten)
+    for line_name in list(network.lines.index):
+        bus0 = network.lines.loc[line_name, 'bus0']
+        bus1 = network.lines.loc[line_name, 'bus1']
+        if bus0 == 'Roligheten_132' and bus1 not in ['Knardalstrand_132']:
+            network.lines.loc[line_name, 'bus0'] = 'Knardalstrand_132'
+            print(f"    Rerouted {line_name}: {bus0} → Knardalstrand_132")
+        elif bus1 == 'Roligheten_132' and bus0 not in ['Knardalstrand_132']:
+            network.lines.loc[line_name, 'bus1'] = 'Knardalstrand_132'
+            print(f"    Rerouted {line_name}: {bus1} → Knardalstrand_132")
+
+    # Cable parameters: 132 kV underground cables (shorter than overhead lines)
+    cable_r_per_km = 0.067  # same as 132 kV overhead
+    cable_x_per_km = 0.340
+    cable_s_nom = 280       # standard 132 kV rating
+
+    # Knardalstrand → Herøya 2: 2 × 132 kV lines (~0.8 km)
+    for i in [1, 2]:
+        name = f"Knardalstrand_Heroya2_cable_{i}"
+        if name not in network.lines.index:
+            network.add("Line", name,
+                        bus0="Knardalstrand_132", bus1="Herøya_2_132",
+                        r=cable_r_per_km * 0.8, x=cable_x_per_km * 0.8,
+                        s_nom=cable_s_nom, length=0.8)
+    print("    Added 2 × 132 kV cables: Knardalstrand → Herøya 2")
+
+    # Knardalstrand → Roligheten: 1 × 132 kV cable (~0.6 km)
+    if 'Knardalstrand_Roligheten_cable' not in network.lines.index:
+        network.add("Line", "Knardalstrand_Roligheten_cable",
+                    bus0="Knardalstrand_132", bus1="Roligheten_132",
+                    r=cable_r_per_km * 0.6, x=cable_x_per_km * 0.6,
+                    s_nom=cable_s_nom, length=0.6)
+        print("    Added 1 × 132 kV cable: Knardalstrand → Roligheten")
+
+    # Knardalstrand → Herøya 1: 1 × 132 kV cable (~1.2 km)
+    if 'Knardalstrand_Heroya1_cable' not in network.lines.index:
+        network.add("Line", "Knardalstrand_Heroya1_cable",
+                    bus0="Knardalstrand_132", bus1="Herøya_1_132",
+                    r=cable_r_per_km * 1.2, x=cable_x_per_km * 1.2,
+                    s_nom=cable_s_nom, length=1.2)
+        print("    Added 1 × 132 kV cable: Knardalstrand → Herøya 1")
+
+    # Herøya 1 → Herøy_132 (Herøya 3): 1 × 132 kV cable (~0.8 km)
+    if 'Heroya1_Heroya3_cable' not in network.lines.index:
+        network.add("Line", "Heroya1_Heroya3_cable",
+                    bus0="Herøya_1_132", bus1="Herøy_132",
+                    r=cable_r_per_km * 0.8, x=cable_x_per_km * 0.8,
+                    s_nom=cable_s_nom, length=0.8)
+        print("    Added 1 × 132 kV cable: Herøya 1 → Herøya 3 (Herøy)")
+
+    print("  Herøya area: 3 new buses, 5 cables added, lines rerouted")
         
     # Brevik 24kV is the distribution bus at Brevik — connected internally
     if 'Brevik_24kV' in network.buses.index and 'Brevik' in network.buses.index:
@@ -1639,6 +1729,15 @@ def get_bus_coords(network, buses_df):
                 if sub_name in network.buses.index:
                     bus_latlon[sub_name] = (lat, lon)
 
+    # Manually added buses — pick up from network.buses if not in buses_df
+    for bus in network.buses.index:
+        if bus not in bus_latlon and not bus.startswith('EXT_'):
+            x_val = network.buses.loc[bus, 'x']
+            y_val = network.buses.loc[bus, 'y']
+            if pd.notna(x_val) and pd.notna(y_val) and x_val != 0 and y_val != 0:
+                lat, lon = utm33_to_latlon(x_val, y_val)
+                bus_latlon[bus] = (lat, lon)
+
     # External buses — derive from connected line endpoints
     for bus in network.buses.index:
         if bus not in bus_latlon and bus.startswith('EXT_'):
@@ -1802,7 +1901,8 @@ def plot_network_map(network, buses_df, hydro_csv_path, hydro_shp_path,
         'Rød', 'Porsgrunn', 'Bamble', 'Grenland', 'Tokke', 'Vinje',
         'Songa', 'Kjela', 'Rjukan', 'Vemorktoppen', 'Flatin', 'Hauen',
         'Nordagutu', 'Eidsborg', 'Hjartdøla', 'Einangsmoen',
-        'Herøy', 'Brevik', 'Sørtveit', 'TINNESGATA',
+        'Herøy', 'Herøya_1', 'Herøya_2', 'Knardalstrand', 'Roligheten',
+        'Brevik', 'Sørtveit', 'TINNESGATA',
     ]
     labeled = set()
     for bus, (lat, lon) in bus_latlon.items():
