@@ -181,6 +181,49 @@ def plot_import_export_bars(results_dict, output_dir):
     plt.show()
 
 
+def plot_import_hours(results_dict, output_dir):
+    """Monthly count of import hours for each scenario (grouped bar chart)."""
+    scenarios = list(results_dict.keys())
+    month_labels = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+                    'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+    n_scenarios = len(scenarios)
+    x = np.arange(12)
+    bar_width = 0.8 / n_scenarios
+
+    fig, ax = plt.subplots(figsize=(12, 5))
+
+    for i, scenario in enumerate(scenarios):
+        df = results_dict[scenario].copy()
+        df['month'] = df['timestamp'].dt.month
+        monthly_hours = df[df['import_mw'] > 0].groupby('month').size().reindex(
+            range(1, 13), fill_value=0)
+        offset = (i - n_scenarios / 2 + 0.5) * bar_width
+        ax.bar(x + offset, monthly_hours.values, width=bar_width,
+               color=SCENARIO_COLORS[scenario], label=SCENARIO_LABELS[scenario],
+               alpha=0.85)
+
+    ax.set_xticks(x)
+    ax.set_xticklabels(month_labels)
+    ax.set_ylabel('Hours with import')
+    ax.set_xlabel('Month')
+    ax.set_title('Monthly import hours by scenario')
+    ax.legend(loc='upper right', fontsize=9)
+    ax.yaxis.grid(True, linestyle='--', alpha=0.5)
+    ax.set_axisbelow(True)
+
+    # Annotate total import hours per scenario in legend area
+    totals = {s: int((results_dict[s]['import_mw'] > 0).sum()) for s in scenarios}
+    note = '  |  '.join(f"{SCENARIO_LABELS[s]}: {totals[s]} h" for s in scenarios)
+    fig.text(0.5, -0.02, f"Annual import hours — {note}",
+             ha='center', fontsize=8, color='#555555')
+
+    plt.tight_layout()
+    out = Path(output_dir) / "plots" / "import_hours.png"
+    plt.savefig(out, dpi=150, bbox_inches='tight', facecolor='white')
+    print(f"  Saved: {out}")
+    plt.show()
+
+
 def plot_net_import_duration(results_dict, output_dir):
     """Duration curve of net import (sorted hourly values) for all scenarios."""
     fig, ax = plt.subplots(figsize=(10, 6))
@@ -953,6 +996,7 @@ def main():
 
     #plot_dispatch_comparison(hourly_results, RESULTS_DIR)
     plot_import_export_bars(hourly_results, RESULTS_DIR)
+    plot_import_hours(hourly_results, RESULTS_DIR)
     #plot_net_import_duration(hourly_results, RESULTS_DIR)
     plot_monthly_energy_balance(hourly_results, RESULTS_DIR)
     plot_grenland_balance(hourly_results, RESULTS_DIR)

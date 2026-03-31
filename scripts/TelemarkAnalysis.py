@@ -51,13 +51,6 @@ os.makedirs(RESULTS_DIR, exist_ok=True)
 os.makedirs(RESULTS_DIR / "plots", exist_ok=True)
 os.makedirs(RESULTS_DIR / "tables", exist_ok=True)
 
-# from TelemarkBusPiePlot import (
-#     plot_bus_pie_map,
-#     find_peak_demand_hour,
-#     find_peak_import_hour,
-#     find_peak_nuclear_hour,
-# )
-
 
 # --------------------------------------------------------------------------
 # LOAD SCENARIOS
