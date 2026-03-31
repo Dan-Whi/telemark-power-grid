@@ -1332,6 +1332,14 @@ def build_network(buses_df, transmission_lines, regional_lines,
                     s_nom=cable_s_nom, length=0.6)
         print("    Added 1 × 132 kV cable: Knardalstrand → Roligheten")
 
+    # Roligheten → Herøya 2: 1 × 132 kV cable (~0.5 km)
+    if 'Roligheten_Heroya2_cable' not in network.lines.index:
+        network.add("Line", "Roligheten_Heroya2_cable",
+                    bus0="Roligheten_132", bus1="Herøya_2_132",
+                    r=cable_r_per_km * 0.5, x=cable_x_per_km * 0.5,
+                    s_nom=cable_s_nom, length=0.5)
+        print("    Added 1 × 132 kV cable: Roligheten → Herøya 2")
+
     # Knardalstrand → Herøya 1: 1 × 132 kV cable (~1.2 km)
     if 'Knardalstrand_Heroya1_cable' not in network.lines.index:
         network.add("Line", "Knardalstrand_Heroya1_cable",
@@ -1348,7 +1356,7 @@ def build_network(buses_df, transmission_lines, regional_lines,
                     s_nom=cable_s_nom, length=0.8)
         print("    Added 1 × 132 kV cable: Herøya 1 → Herøya 3 (Herøy)")
 
-    print("  Herøya area: 3 new buses, 5 cables added, lines rerouted")
+    print("  Herøya area: 3 new buses, 6 cables added, lines rerouted")
         
     # Brevik 24kV is the distribution bus at Brevik — connected internally
     if 'Brevik_24kV' in network.buses.index and 'Brevik' in network.buses.index:
@@ -2020,6 +2028,106 @@ def plot_network_map(network, buses_df, hydro_csv_path, hydro_shp_path,
     plt.savefig('telemark_grid_grenland_zoom.png', dpi=200, bbox_inches='tight',
                 facecolor='white')
     print("  Saved: telemark_grid_grenland_zoom.png")
+    plt.show()
+
+    # ========================
+    # PLOT 3: Herøya zoom
+    # ========================
+    print("Plotting Herøya area zoom...")
+    fig3, ax3 = plt.subplots(1, 1, figsize=(10, 8))
+    ax3.set_facecolor('#FAFAFA')
+
+    # Tight bounds around Herøya area buses
+    lat_min_h, lat_max_h = 59.105, 59.145
+    lon_min_h, lon_max_h = 9.57, 9.66
+
+    # Kommune boundaries
+    for km in kommune_polys:
+        ax3.fill(km['lons'], km['lats'], color='#E8E8E8',
+                 edgecolor='#B0B0B0', linewidth=0.5, zorder=1)
+
+    # Lines in area
+    for line in network_lines:
+        v = line['voltage']
+        ax3.plot(line['lons'], line['lats'],
+                 color=VOLTAGE_COLORS.get(v, '#999999'),
+                 linewidth=VOLTAGE_WIDTHS.get(v, 1.0) * 2.5,
+                 alpha=0.85, zorder=3, solid_capstyle='round')
+
+    # Transformer links
+    for link in link_lines:
+        ax3.plot(link['lons'], link['lats'],
+                 color='#666666', linewidth=1.5, linestyle='--',
+                 alpha=0.5, zorder=3)
+
+    # Line labels along cables
+    heroya_cables = [
+        'Knardalstrand_Heroya2_cable_1', 'Knardalstrand_Heroya2_cable_2',
+        'Knardalstrand_Roligheten_cable', 'Roligheten_Heroya2_cable',
+        'Knardalstrand_Heroya1_cable', 'Heroya1_Heroya3_cable',
+    ]
+    for line in network_lines:
+        if line['name'] in heroya_cables:
+            mid_lat = np.mean(line['lats'])
+            mid_lon = np.mean(line['lons'])
+            # Short display name
+            display = line['name'].replace('_cable_1', ' (1)').replace(
+                '_cable_2', ' (2)').replace('_cable', '')
+            ax3.annotate(display, (mid_lon, mid_lat),
+                         fontsize=5.5, color='#555555', fontstyle='italic',
+                         textcoords='offset points', xytext=(4, 3),
+                         zorder=8)
+
+    # Hydro in area
+    for p in hydro_pts:
+        if lat_min_h <= p['lat'] <= lat_max_h and lon_min_h <= p['lon'] <= lon_max_h:
+            size = max(12, min(100, p['mw'] * 0.5))
+            ax3.scatter(p['lon'], p['lat'], s=size, c='#00ACC1',
+                        edgecolors='#006064', linewidths=0.5, alpha=0.8, zorder=4)
+            ax3.annotate(p['name'] + " (" + str(int(p['mw'])) + " MW)",
+                         (p['lon'], p['lat']), fontsize=6, color='#006064',
+                         textcoords='offset points', xytext=(5, 4), zorder=6)
+
+    # All stations in area — label everything
+    labeled_heroya = set()
+    for bus, (lat, lon) in bus_latlon.items():
+        if lat_min_h <= lat <= lat_max_h and lon_min_h <= lon <= lon_max_h:
+            if bus.startswith('EXT_'):
+                ax3.plot(lon, lat, '^', color='#FF5722', markersize=8,
+                         markeredgecolor='white', markeredgewidth=0.5, zorder=5)
+                ax3.annotate(bus.replace('EXT_', '(ext) '), (lon, lat),
+                             fontsize=6, color='#FF5722',
+                             textcoords='offset points', xytext=(6, -6),
+                             zorder=7)
+            else:
+                ax3.plot(lon, lat, 's', color='#212121', markersize=8,
+                         markeredgecolor='white', markeredgewidth=0.5, zorder=5)
+                display_name = re.sub(r'_(420|300|145|132|66)$', '', bus)
+                if display_name not in labeled_heroya:
+                    labeled_heroya.add(display_name)
+                    ax3.annotate(display_name, (lon, lat),
+                                 fontsize=8, fontweight='bold', color='#212121',
+                                 textcoords='offset points', xytext=(7, -7),
+                                 bbox=dict(boxstyle='round,pad=0.2',
+                                           facecolor='white',
+                                           edgecolor='#AAAAAA', alpha=0.9),
+                                 zorder=7)
+
+    ax3.set_xlim(lon_min_h, lon_max_h)
+    ax3.set_ylim(lat_min_h, lat_max_h)
+    ax3.set_xlabel('Longitude', fontsize=10)
+    ax3.set_ylabel('Latitude', fontsize=10)
+    ax3.set_title('Herøya Area — Cable Topology Detail\n'
+                  'Knardalstrand / Roligheten / Herøya 1 / Herøya 2 / Herøy',
+                  fontsize=13, fontweight='bold', pad=12)
+    ax3.legend(handles=legend_elements, loc='upper left', fontsize=8,
+               framealpha=0.95, edgecolor='#CCCCCC')
+    ax3.tick_params(labelsize=8)
+    ax3.set_aspect(1.8)
+    plt.tight_layout()
+    plt.savefig('telemark_grid_heroya_zoom.png', dpi=200, bbox_inches='tight',
+                facecolor='white')
+    print("  Saved: telemark_grid_heroya_zoom.png")
     plt.show()
 
 

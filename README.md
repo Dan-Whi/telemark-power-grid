@@ -20,7 +20,7 @@ This project models the transmission (420/300 kV) and regional (132/66 kV) power
 ## Model components
 
 - **75 buses** across 5 voltage levels (420, 300, 145, 132, 66 kV)
-- **87 overhead lines and cables** totalling ~1,800 km
+- **88 overhead lines and cables** totalling ~1,800 km
 - **14 transformer links** connecting voltage levels
 - **120 hydro generators** (2,677 MW) with hourly availability profiles
 - **2 solar generators** (20 MW) with hourly irradiance profiles
@@ -97,7 +97,7 @@ Run scripts in sequence — each builds on the previous output:
 - **Industry in Bamble** → Split 50/50 between RØNNINGEN and Brevik
 - **Households and business** → Distributed evenly across buses in each kommune
 - **Datacenter at Rød** → 840 MW nameplate at 80% utilisation (672 MW)
-- Manual underground cable connections: Opdalen–Sørtveit, Knardalstrand–Herøya 1, Knardalstrand–Herøya 2, Knardalstrand–Roligheten, Herøya 1–Herøy, Brevik–Brevik_24kV, Brevik–Langesund
+- Manual underground cable connections: Opdalen–Sørtveit, Knardalstrand–Herøya 1, Knardalstrand–Herøya 2 (×2), Knardalstrand–Roligheten, Roligheten–Herøya 2, Herøya 1–Herøy, Brevik–Brevik_24kV, Brevik–Langesund
 
 ## Requirements
 
