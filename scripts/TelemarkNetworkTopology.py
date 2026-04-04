@@ -123,6 +123,10 @@ SAFE_REMOVE_BUSES = [
     # Roligheten 145kV is incorrect — actual voltage is 132 kV (OpenInfraMap)
     'Roligheten_145',
 
+    # Sørtveit is 132 kV only — the 420/300 kV buses are incorrect (OpenInfraMap)
+    'Sørtveit_420',
+    'Sørtveit_300',
+
     # Radial ext buses removal
     "EXT_BRÅTEN",
     "EXT_S_66_T_BRÅTEN",
@@ -1275,7 +1279,50 @@ def build_network(buses_df, transmission_lines, regional_lines,
                      r=0.001, x=0.01, s_nom=280,
                      length=0.1)
         print("  Added manual cable: Opdalen - Sørtveit (underground)")
-    
+
+    # ------------------------------------------------------------------
+    # Sørtveit correction (OpenInfraMap verified)
+    # ------------------------------------------------------------------
+    # Sørtveit is 132 kV only. The 420 kV line (Hasle-Rød) and 300 kV line
+    # (Rød-Tveiten) go directly to Rød, not through Sørtveit.
+    # ------------------------------------------------------------------
+    print("\n  Correcting Sørtveit/Rød topology (OpenInfraMap verified)...")
+
+    # Reroute Hasle-Rød 420 kV from Sørtveit_420 to Rød_420
+    for line_name in network.lines.index:
+        bus0 = network.lines.loc[line_name, 'bus0']
+        bus1 = network.lines.loc[line_name, 'bus1']
+        if bus0 == 'Sørtveit_420' or bus1 == 'Sørtveit_420':
+            if bus0 == 'Sørtveit_420':
+                network.lines.loc[line_name, 'bus0'] = 'Rød_420'
+            else:
+                network.lines.loc[line_name, 'bus1'] = 'Rød_420'
+            print(f"    Rerouted {line_name} → Rød_420")
+
+    # Remove Sørtveit transformers (420/300 and 300/132)
+    for link_name in list(network.links.index):
+        if 'Sørtveit' in link_name:
+            network.remove("Link", link_name)
+            print(f"    Removed transformer: {link_name}")
+
+    # Add 300 kV external line: Rød - Tveiten
+    if 'EXT_Tveiten' not in network.buses.index:
+        # Place right next to EXT_Rød with small south offset for separation
+        network.add("Bus", "EXT_Tveiten", x=253922, y=6588130,
+                     v_nom=300)
+        print("    Added bus: EXT_Tveiten")
+    if 'Rod_Tveiten_300' not in network.lines.index:
+        r_per_km = LINE_PARAMS[300]['r_per_km']
+        x_per_km = LINE_PARAMS[300]['x_per_km']
+        length_km = 77  # estimated from OpenInfraMap
+        network.add("Line", "Rod_Tveiten_300",
+                     bus0="Rød_300", bus1="EXT_Tveiten",
+                     r=r_per_km * length_km, x=x_per_km * length_km,
+                     s_nom=1000, length=length_km)
+        print("    Added 300 kV line: Rød - Tveiten (external)")
+
+    print("  Sørtveit corrected: 132 kV only, Hasle→Rød 420 kV, Tveiten→Rød 300 kV")
+
     # ------------------------------------------------------------------
     # Herøya area detailed topology (from OpenInfraMap verification)
     # ------------------------------------------------------------------
@@ -1366,14 +1413,17 @@ def build_network(buses_df, transmission_lines, regional_lines,
                      length=0.1)
         print("  Added manual cable: Brevik_24kV - Brevik (internal)")
 
-    # Langesund connects to Brevik via underground cable
-    if 'Langesund' in network.buses.index and 'Brevik' in network.buses.index:
-        network.add("Line", "Langesund_Brevik_cable",
-                     bus0="Langesund", bus1="Brevik",
-                     r=0.005, x=0.05, s_nom=100,
-                     length=5.0)
-        print("  Added manual cable: Langesund - Brevik (underground)")
-        
+    # Reroute Brevik-Langesund overhead line from Brevik_24kV to main Brevik bus
+    for line_name in network.lines.index:
+        bus0 = network.lines.loc[line_name, 'bus0']
+        bus1 = network.lines.loc[line_name, 'bus1']
+        if bus0 == 'Brevik_24kV' and bus1 == 'Langesund':
+            network.lines.loc[line_name, 'bus0'] = 'Brevik'
+            print(f"  Rerouted {line_name}: Brevik_24kV → Brevik (132 kV)")
+        elif bus1 == 'Brevik_24kV' and bus0 == 'Langesund':
+            network.lines.loc[line_name, 'bus1'] = 'Brevik'
+            print(f"  Rerouted {line_name}: Brevik_24kV → Brevik (132 kV)")
+
     # Build cleaned bus dataframe for generation assignment
     buses_df_active = get_active_buses_df_for_generation(buses_df, network)
 
@@ -1739,7 +1789,7 @@ def get_bus_coords(network, buses_df):
 
     # Manually added buses — pick up from network.buses if not in buses_df
     for bus in network.buses.index:
-        if bus not in bus_latlon and not bus.startswith('EXT_'):
+        if bus not in bus_latlon:
             x_val = network.buses.loc[bus, 'x']
             y_val = network.buses.loc[bus, 'y']
             if pd.notna(x_val) and pd.notna(y_val) and x_val != 0 and y_val != 0:
@@ -1821,10 +1871,17 @@ def plot_network_map(network, buses_df, hydro_csv_path, hydro_shp_path,
             v = get_line_voltage(network, line_name)
             lat0, lon0 = bus_latlon[bus0]
             lat1, lon1 = bus_latlon[bus1]
+            is_cable = line_name.endswith('_cable') or '_cable_' in line_name
             network_lines.append({
                 'name': line_name, 'voltage': v,
                 'lats': [lat0, lat1], 'lons': [lon0, lon1],
+                'cable': is_cable,
             })
+
+    # Assign zorder: lower voltage on top so thinner lines aren't hidden
+    voltage_zorder = {420: 3, 300: 4, 145: 5, 132: 5, 66: 6}
+    for line in network_lines:
+        line['zorder'] = voltage_zorder.get(line['voltage'], 5)
 
     # --- Build transformer links ---
     link_lines = []
@@ -1845,6 +1902,8 @@ def plot_network_map(network, buses_df, hydro_csv_path, hydro_shp_path,
         mlines.Line2D([], [], color=VOLTAGE_COLORS[300], linewidth=2.0, label='300 kV'),
         mlines.Line2D([], [], color=VOLTAGE_COLORS[132], linewidth=1.2, label='132 kV'),
         mlines.Line2D([], [], color=VOLTAGE_COLORS[66], linewidth=0.8, label='66 kV'),
+        mlines.Line2D([], [], color='#555555', linewidth=1.2, linestyle='--',
+                      label='Underground cable'),
         mlines.Line2D([], [], marker='s', color='w', markerfacecolor='#212121',
                       markersize=5, label='Transformer station'),
         mlines.Line2D([], [], marker='o', color='w', markerfacecolor='#00ACC1',
@@ -1875,7 +1934,8 @@ def plot_network_map(network, buses_df, hydro_csv_path, hydro_shp_path,
         ax.plot(line['lons'], line['lats'],
                 color=VOLTAGE_COLORS.get(v, '#999999'),
                 linewidth=VOLTAGE_WIDTHS.get(v, 1.0),
-                alpha=0.8, zorder=3, solid_capstyle='round')
+                linestyle='--' if line['cable'] else '-',
+                alpha=0.8, zorder=line['zorder'], solid_capstyle='round')
 
     # Transformer links (dashed grey)
     for link in link_lines:
@@ -1969,7 +2029,8 @@ def plot_network_map(network, buses_df, hydro_csv_path, hydro_shp_path,
         ax2.plot(line['lons'], line['lats'],
                  color=VOLTAGE_COLORS.get(v, '#999999'),
                  linewidth=VOLTAGE_WIDTHS.get(v, 1.0) * 1.5,
-                 alpha=0.8, zorder=3, solid_capstyle='round')
+                 linestyle='--' if line['cable'] else '-',
+                 alpha=0.8, zorder=line['zorder'], solid_capstyle='round')
 
     # Transformer links
     for link in link_lines:
@@ -2052,7 +2113,8 @@ def plot_network_map(network, buses_df, hydro_csv_path, hydro_shp_path,
         ax3.plot(line['lons'], line['lats'],
                  color=VOLTAGE_COLORS.get(v, '#999999'),
                  linewidth=VOLTAGE_WIDTHS.get(v, 1.0) * 2.5,
-                 alpha=0.85, zorder=3, solid_capstyle='round')
+                 linestyle='--' if line['cable'] else '-',
+                 alpha=0.85, zorder=line['zorder'], solid_capstyle='round')
 
     # Transformer links
     for link in link_lines:

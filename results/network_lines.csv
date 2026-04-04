@@ -9,7 +9,7 @@ Kvanndal (T Nystøyl) - Songa,Kjela,Songa,1000.0
 Tokke - Førre,Tokke,EXT_Førre,1000.0
 Eidsborg (Tokke) - Vinje,Eidsborg,Vinje,1000.0
 Holen - Rød,EXT_Holen,Rød_420,1500.0
-Rød - Hasle,EXT_Rød,Sørtveit_420,1500.0
+Rød - Hasle,EXT_Rød,Rød_420,1500.0
 Songa - Vemorktoppen,Songa,Vemorktoppen_300,1000.0
 Tokke - T_Eidsborg (Vinje),Tokke,Eidsborg,1000.0
 Lio - Eidsborg,LIO_300,Eidsborg,1000.0
@@ -50,7 +50,7 @@ Knardalstrand - Rafnes,RØNNINGEN_TRANSFORMATORSTASJON,Voll,280.0
 Svelgfoss - Rød,TINNESGATA,Rød_132,280.0
 Frogner - Meen,Frogner,Hauen,280.0
 Hovholt - Brevik 2,Hovholt_132,Brevik,280.0
-Brevik - Langesund,Brevik_24kV,Langesund,280.0
+Brevik - Langesund,Brevik,Langesund,280.0
 Vrangfoss - Knardalstrand,Grenland_132,Vrangfoss_132_kV_132,280.0
 Hauen - Kjørbekk 2,Kjørbekk,Hauen,280.0
 Bolvik - Rafnes del 1,Grenland_132,Voll,280.0
@@ -79,6 +79,7 @@ Tordal_Einangsmoen_132_parallel_manual,Tørdal,Einangsmoen,280.0
 Einangsmoen_Skrimsdalen_132_parallel_manual,Einangsmoen,SKRIMSDALEN,280.0
 SKRIMSDALEN_EXT_Bjorgedalen_manual,SKRIMSDALEN,EXT_Bjørgedalen,280.0
 Opdalen_Sørtveit_cable,Opdalen,Sørtveit_132,280.0
+Rod_Tveiten_300,Rød_300,EXT_Tveiten,1000.0
 Knardalstrand_Heroya2_cable_1,Knardalstrand_132,Herøya_2_132,280.0
 Knardalstrand_Heroya2_cable_2,Knardalstrand_132,Herøya_2_132,280.0
 Knardalstrand_Roligheten_cable,Knardalstrand_132,Roligheten_132,280.0
@@ -86,4 +87,3 @@ Roligheten_Heroya2_cable,Roligheten_132,Herøya_2_132,280.0
 Knardalstrand_Heroya1_cable,Knardalstrand_132,Herøya_1_132,280.0
 Heroya1_Heroya3_cable,Herøya_1_132,Herøy_132,280.0
 Brevik_24kV_cable,Brevik_24kV,Brevik,100.0
-Langesund_Brevik_cable,Langesund,Brevik,100.0

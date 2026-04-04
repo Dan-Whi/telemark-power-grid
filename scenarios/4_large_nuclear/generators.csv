@@ -132,4 +132,5 @@ GRID_EXT_Flesaker,EXT_Flesaker,1000.0,-1.0,external_grid,50.0
 GRID_EXT_Lofstad,EXT_Lofstad,280.0,-1.0,external_grid,50.0
 GRID_EXT_Bjørgedalen,EXT_Bjørgedalen,280.0,-1.0,external_grid,50.0
 GRID_EXT_S_132_HOLTANE,EXT_S_132_HOLTANE,280.0,-1.0,external_grid,50.0
+GRID_EXT_Tveiten,EXT_Tveiten,1000.0,-1.0,external_grid,50.0
 NUCLEAR_Large_Grenland,Grenland_420,1000.0,0.0,nuclear,9.0
