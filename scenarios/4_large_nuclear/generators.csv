@@ -21,8 +21,8 @@ HYDRO_Bjordalen,Hjartdøla,2.9,0.0,hydro,12.5
 HYDRO_Mydalen,Hjartdøla,7.0,0.0,hydro,12.5
 HYDRO_Svelgfoss,TINNESGATA,92.0,0.0,hydro,12.5
 HYDRO_Tinfos I,TINNESGATA,41.0,0.0,hydro,12.5
-HYDRO_Grønvollfoss,TINNESGATA,33.0,0.0,hydro,12.5
-HYDRO_Årlifoss,TINNESGATA,22.2,0.0,hydro,12.5
+HYDRO_Grønvollfoss,EXT_Skollenborg,33.0,0.0,hydro,12.5
+HYDRO_Årlifoss,EXT_Skollenborg,22.2,0.0,hydro,12.5
 HYDRO_Frøystul,Vemorktoppen_300,45.6,0.0,hydro,12.5
 HYDRO_Vemork,Vemorktoppen_300,204.0,0.0,hydro,12.5
 HYDRO_Mæl,Rjukan_132,37.5,0.0,hydro,12.5
@@ -53,7 +53,7 @@ HYDRO_Grunnåi,Flatin,25.32,0.0,hydro,12.5
 HYDRO_Flatlandsåi,Flatin,1.3,0.0,hydro,12.5
 HYDRO_Suvdal (Kleppsvatn),Tørdal,1.5,0.0,hydro,12.5
 HYDRO_Suvdal (Buvasselva),Tørdal,1.35,0.0,hydro,12.5
-HYDRO_Rekåa,TINNESGATA,0.56,0.0,hydro,12.5
+HYDRO_Rekåa,EXT_Skollenborg,0.56,0.0,hydro,12.5
 HYDRO_Sagabekken 2,Flatin,0.33,0.0,hydro,12.5
 HYDRO_Sagabekken 3,Flatin,0.15,0.0,hydro,12.5
 HYDRO_Tinfos II,TINNESGATA,3.5,0.0,hydro,12.5
@@ -82,7 +82,7 @@ HYDRO_Straumstøyl,Songa,0.4,0.0,hydro,12.5
 HYDRO_Trollkraft,Songa,0.18,0.0,hydro,12.5
 HYDRO_Skogbuåna,SKRIMSDALEN,0.86,0.0,hydro,12.5
 HYDRO_Sagabekken 1,Flatin,0.4,0.0,hydro,12.5
-HYDRO_Mjella,Hjartdøla,0.2,0.0,hydro,12.5
+HYDRO_Mjella,EXT_Skollenborg,0.2,0.0,hydro,12.5
 HYDRO_Hovuduk,Flatin,0.45,0.0,hydro,12.5
 HYDRO_Heiåi,Flatin,0.4,0.0,hydro,12.5
 HYDRO_Mærdalsåi,Flatin,0.4,0.0,hydro,12.5
@@ -98,7 +98,7 @@ HYDRO_Nape,Einangsmoen,1.93,0.0,hydro,12.5
 HYDRO_Smørklepp II,Vinje,0.32,0.0,hydro,12.5
 HYDRO_Tinnkraft,Rjukan_132,2.3,0.0,hydro,12.5
 HYDRO_Middøla,Rjukan_132,4.36,0.0,hydro,12.5
-HYDRO_Follsjå,TINNESGATA,2.9,0.0,hydro,12.5
+HYDRO_Follsjå,EXT_Skollenborg,2.9,0.0,hydro,12.5
 HYDRO_Fjellet,Opdalen,4.3,0.0,hydro,12.5
 HYDRO_Godal,Nordagutu,0.52,0.0,hydro,12.5
 HYDRO_Nedre Urdalen,Rjukan_132,0.74,0.0,hydro,12.5
@@ -131,6 +131,7 @@ GRID_EXT_Rjukan,EXT_Rjukan,1500.0,-1.0,external_grid,50.0
 GRID_EXT_Flesaker,EXT_Flesaker,1000.0,-1.0,external_grid,50.0
 GRID_EXT_Lofstad,EXT_Lofstad,280.0,-1.0,external_grid,50.0
 GRID_EXT_Bjørgedalen,EXT_Bjørgedalen,280.0,-1.0,external_grid,50.0
+GRID_EXT_Skollenborg,EXT_Skollenborg,280.0,-1.0,external_grid,50.0
 GRID_EXT_S_132_HOLTANE,EXT_S_132_HOLTANE,280.0,-1.0,external_grid,50.0
 GRID_EXT_Tveiten,EXT_Tveiten,1000.0,-1.0,external_grid,50.0
 NUCLEAR_Large_Grenland,Grenland_420,1000.0,0.0,nuclear,9.0

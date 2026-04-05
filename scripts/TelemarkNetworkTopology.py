@@ -133,7 +133,7 @@ SAFE_REMOVE_BUSES = [
     "EXT_DALSFOS_AVGR_MAST215",
     "EXT_Meen",
     "EXT_Årlifoss",
-    "EXT_Skollenborg",
+    # "EXT_Skollenborg",  # now used: Tinnesgata-Skollenborg 132 kV line
     "EXT_Grønvollfoss_1_2",
     "EXT_Frøystul",
     "EXT_Ålamoen",
@@ -1281,6 +1281,37 @@ def build_network(buses_df, transmission_lines, regional_lines,
         print("  Added manual cable: Opdalen - Sørtveit (underground)")
 
     # ------------------------------------------------------------------
+    # Bamble 300 kV bus and Bamble-Porsgrunn 300 kV line (NVE + OpenInfraMap)
+    # ------------------------------------------------------------------
+    # NVE data has the 300 kV line but it was skipped because Bamble had no
+    # 300 kV bus. OpenInfraMap confirms 420/300 kV transformer at Bamble.
+    # ------------------------------------------------------------------
+    print("\n  Adding Bamble 300 kV level (OpenInfraMap verified)...")
+
+    if 'Bamble_300' not in network.buses.index:
+        bamble_x = network.buses.loc['Bamble', 'x']
+        bamble_y = network.buses.loc['Bamble', 'y']
+        network.add("Bus", "Bamble_300", x=bamble_x, y=bamble_y, v_nom=300)
+        print("    Added bus: Bamble_300")
+
+    if 'TR_Bamble_420_300' not in network.links.index:
+        network.add("Link", "TR_Bamble_420_300",
+                     bus0="Bamble", bus1="Bamble_300",
+                     p_nom=TRANSFORMER_CAPACITY.get((420, 300), 600),
+                     p_min_pu=-1, efficiency=1.0)
+        print("    Added transformer: Bamble 420/300 kV (600 MVA)")
+
+    if 'Bamble_Porsgrunn_300' not in network.lines.index:
+        r_per_km = LINE_PARAMS[300]['r_per_km']
+        x_per_km = LINE_PARAMS[300]['x_per_km']
+        length_km = 10.3  # from NVE data
+        network.add("Line", "Bamble_Porsgrunn_300",
+                     bus0="Bamble_300", bus1="Porsgrunn_300",
+                     r=r_per_km * length_km, x=x_per_km * length_km,
+                     s_nom=1000, length=length_km)
+        print("    Added 300 kV line: Bamble - Porsgrunn (10.3 km)")
+
+    # ------------------------------------------------------------------
     # Sørtveit correction (OpenInfraMap verified)
     # ------------------------------------------------------------------
     # Sørtveit is 132 kV only. The 420 kV line (Hasle-Rød) and 300 kV line
@@ -1423,6 +1454,94 @@ def build_network(buses_df, transmission_lines, regional_lines,
         elif bus1 == 'Brevik_24kV' and bus0 == 'Langesund':
             network.lines.loc[line_name, 'bus1'] = 'Brevik'
             print(f"  Rerouted {line_name}: Brevik_24kV → Brevik (132 kV)")
+
+    # Nordagutu - Tinnesgata 132 kV via Grønvollfoss (NVE data)
+    # Grønvollfoss-Nordagutu ~30.2 km + Grønvollfoss-Svelgfoss ~11.9 km = 42.1 km
+    if 'Nordagutu_Tinnesgata_132' not in network.lines.index:
+        r_per_km = LINE_PARAMS[132]['r_per_km']
+        x_per_km = LINE_PARAMS[132]['x_per_km']
+        network.add("Line", "Nordagutu_Tinnesgata_132",
+                     bus0="Nordagutu", bus1="TINNESGATA",
+                     r=r_per_km * 42.1, x=x_per_km * 42.1,
+                     s_nom=280, length=42.1)
+        print("  Added 132 kV line: Nordagutu - Tinnesgata (42.1 km, via Grønvollfoss)")
+
+    # Skollenborg external 132 kV connection via Grønvollfoss to Tinnesgata
+    # NVE: Grønvollfoss-Svelgfoss ~11.9 km + Grønvollfoss-Skollenborg ~29.8 km
+    if 'EXT_Skollenborg' not in network.buses.index:
+        network.add("Bus", "EXT_Skollenborg", x=220000, y=6640000, v_nom=132)
+        print("  Added bus: EXT_Skollenborg")
+    else:
+        # Override NVE coordinates to place outside Telemark boundary
+        network.buses.loc['EXT_Skollenborg', 'x'] = 220000
+        network.buses.loc['EXT_Skollenborg', 'y'] = 6640000
+    if 'Tinnesgata_Skollenborg_132' not in network.lines.index:
+        r_per_km = LINE_PARAMS[132]['r_per_km']
+        x_per_km = LINE_PARAMS[132]['x_per_km']
+        length_km = 41.7  # Svelgfoss-Grønvollfoss (11.9) + Grønvollfoss-Skollenborg (29.8)
+        network.add("Line", "Tinnesgata_Skollenborg_132",
+                     bus0="TINNESGATA", bus1="EXT_Skollenborg",
+                     r=r_per_km * length_km, x=x_per_km * length_km,
+                     s_nom=280, length=length_km)
+        print("  Added 132 kV line: Tinnesgata - Skollenborg (41.7 km)")
+
+    # Connect the two Eika 66 kV buses (same physical station)
+    if 'Eika_internal' not in network.lines.index:
+        network.add("Line", "Eika_internal",
+                     bus0="EIKA_TRAFOSTASJON", bus1="Eika_66_kV",
+                     r=0.001, x=0.01, s_nom=100, length=0.1)
+        print("  Added internal connection: EIKA_TRAFOSTASJON - Eika_66_kV")
+
+    # Eika - Lio 66 kV line (OpenInfraMap verified, ~80 km)
+    if 'Eika_Lio_66' not in network.lines.index:
+        r_per_km = LINE_PARAMS[66]['r_per_km']
+        x_per_km = LINE_PARAMS[66]['x_per_km']
+        network.add("Line", "Eika_Lio_66",
+                     bus0="EIKA_TRAFOSTASJON", bus1="LIO_66",
+                     r=r_per_km * 80, x=x_per_km * 80,
+                     s_nom=100, length=80)
+        print("  Added 66 kV line: Eika - Lio (80 km)")
+
+    # Tokke - Flesaker 300 kV line (NVE data, 115 km, skipped during parsing)
+    if 'Tokke_Flesaker_300' not in network.lines.index:
+        r_per_km = LINE_PARAMS[300]['r_per_km']
+        x_per_km = LINE_PARAMS[300]['x_per_km']
+        network.add("Line", "Tokke_Flesaker_300",
+                     bus0="Tokke", bus1="EXT_Flesaker",
+                     r=r_per_km * 115, x=x_per_km * 115,
+                     s_nom=1000, length=115)
+        print("  Added 300 kV line: Tokke - Flesaker (115 km)")
+
+    # Moflata - Århus underground cable (OpenInfraMap verified, ~3.6 km)
+    if 'Moflata_Aarhus_cable' not in network.lines.index:
+        network.add("Line", "Moflata_Aarhus_cable",
+                     bus0="Moflata", bus1="Århus",
+                     r=cable_r_per_km * 3.6, x=cable_x_per_km * 3.6,
+                     s_nom=280, length=3.6)
+        print("  Added manual cable: Moflata - Århus (underground)")
+
+    # ------------------------------------------------------------------
+    # Hauen-Klyve-Knardalstrand correction (OpenInfraMap verified)
+    # ------------------------------------------------------------------
+    # Both 132 kV lines run Hauen→Klyve→Knardalstrand in parallel.
+    # 'Meen - Knardalstrand' incorrectly goes Hauen→Knardalstrand directly.
+    # ------------------------------------------------------------------
+    print("\n  Correcting Hauen-Klyve-Knardalstrand topology...")
+
+    # Reroute 'Meen - Knardalstrand' from Knardalstrand_132 to Klyve
+    if 'Meen - Knardalstrand' in network.lines.index:
+        network.lines.loc['Meen - Knardalstrand', 'bus0'] = 'Klyve'
+        print("    Rerouted Meen - Knardalstrand: Knardalstrand_132 → Klyve")
+
+    # Add second parallel Klyve→Knardalstrand line
+    if 'Klyve_Knardalstrand_2' not in network.lines.index:
+        # Use same parameters as existing Knardalstrand - Klyve line
+        ref = network.lines.loc['Knardalstrand - Klyve']
+        network.add("Line", "Klyve_Knardalstrand_2",
+                     bus0="Klyve", bus1="Knardalstrand_132",
+                     r=ref['r'], x=ref['x'],
+                     s_nom=ref['s_nom'], length=ref['length'])
+        print("    Added parallel 132 kV line: Klyve - Knardalstrand (2)")
 
     # Build cleaned bus dataframe for generation assignment
     buses_df_active = get_active_buses_df_for_generation(buses_df, network)
@@ -1809,6 +1928,10 @@ def get_bus_coords(network, buses_df):
                     # Place external bus slightly offset from the internal bus
                     lat, lon = bus_latlon[other_bus]
                     bus_latlon[bus] = (lat + 0.02, lon + 0.02)
+
+    # Override manually repositioned EXT buses
+    if 'EXT_Skollenborg' in bus_latlon:
+        bus_latlon['EXT_Skollenborg'] = utm33_to_latlon(198000, 6617388)
 
     return bus_latlon
 

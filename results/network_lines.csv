@@ -24,7 +24,7 @@ Myrene - Meen 1,Hauen,Myrene,280.0
 Rød - Meen 1 del 2,Rød_132,Hauen,280.0
 Aamot-Libru,AAMOT,Libru_transformatorstasjon,100.0
 Bolvik-Tørdal 1,Grenland_132,Tørdal,280.0
-Meen - Knardalstrand,Knardalstrand_132,Hauen,280.0
+Meen - Knardalstrand,Klyve,Hauen,280.0
 Hjartdøla - Rød,Hjartdøla,Rød_132,280.0
 G4,Grenland_132,Voll,280.0
 Bolvik -Knardalstrand 1.,Grenland_132,Knardalstrand_132,280.0
@@ -79,6 +79,7 @@ Tordal_Einangsmoen_132_parallel_manual,Tørdal,Einangsmoen,280.0
 Einangsmoen_Skrimsdalen_132_parallel_manual,Einangsmoen,SKRIMSDALEN,280.0
 SKRIMSDALEN_EXT_Bjorgedalen_manual,SKRIMSDALEN,EXT_Bjørgedalen,280.0
 Opdalen_Sørtveit_cable,Opdalen,Sørtveit_132,280.0
+Bamble_Porsgrunn_300,Bamble_300,Porsgrunn_300,1000.0
 Rod_Tveiten_300,Rød_300,EXT_Tveiten,1000.0
 Knardalstrand_Heroya2_cable_1,Knardalstrand_132,Herøya_2_132,280.0
 Knardalstrand_Heroya2_cable_2,Knardalstrand_132,Herøya_2_132,280.0
@@ -87,3 +88,10 @@ Roligheten_Heroya2_cable,Roligheten_132,Herøya_2_132,280.0
 Knardalstrand_Heroya1_cable,Knardalstrand_132,Herøya_1_132,280.0
 Heroya1_Heroya3_cable,Herøya_1_132,Herøy_132,280.0
 Brevik_24kV_cable,Brevik_24kV,Brevik,100.0
+Nordagutu_Tinnesgata_132,Nordagutu,TINNESGATA,280.0
+Tinnesgata_Skollenborg_132,TINNESGATA,EXT_Skollenborg,280.0
+Eika_internal,EIKA_TRAFOSTASJON,Eika_66_kV,100.0
+Eika_Lio_66,EIKA_TRAFOSTASJON,LIO_66,100.0
+Tokke_Flesaker_300,Tokke,EXT_Flesaker,1000.0
+Moflata_Aarhus_cable,Moflata,Århus,280.0
+Klyve_Knardalstrand_2,Klyve,Knardalstrand_132,280.0
