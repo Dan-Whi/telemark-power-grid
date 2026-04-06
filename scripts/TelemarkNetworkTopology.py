@@ -1455,6 +1455,63 @@ def build_network(buses_df, transmission_lines, regional_lines,
             network.lines.loc[line_name, 'bus1'] = 'Brevik'
             print(f"  Rerouted {line_name}: Brevik_24kV → Brevik (132 kV)")
 
+    # ------------------------------------------------------------------
+    # Gromstul koblingsstasjon (132 kV switching station for datacenter)
+    # ------------------------------------------------------------------
+    # Built by Lede for datacenter at Gromstul, ~1 km from Rød.
+    # Splits existing Hjartdøla-Rød line and adds connections to Rød
+    # and Svelgfoss/Tinnesgata.
+    # ------------------------------------------------------------------
+    print("\n  Adding Gromstul koblingsstasjon (132 kV)...")
+
+    gromstul_xy = latlon_to_utm33(59.27052, 9.53242)
+    if 'Gromstul_132' not in network.buses.index:
+        network.add("Bus", "Gromstul_132", x=gromstul_xy[0], y=gromstul_xy[1],
+                     v_nom=132)
+        print("    Added bus: Gromstul_132")
+
+    # Split Hjartdøla-Rød (23.6 km) into Hjartdøla→Gromstul (~21 km) + Gromstul→Rød (~3 km)
+    if 'Hjartdøla - Rød' in network.lines.index:
+        ref = network.lines.loc['Hjartdøla - Rød']
+        total_len = ref['length']
+        gromstul_len = 3.0
+        hjartdal_len = total_len - gromstul_len
+
+        # Reroute existing line to Hjartdøla → Gromstul
+        network.lines.loc['Hjartdøla - Rød', 'bus1'] = 'Gromstul_132'
+        r_per_km = LINE_PARAMS[132]['r_per_km']
+        x_per_km = LINE_PARAMS[132]['x_per_km']
+        network.lines.loc['Hjartdøla - Rød', 'r'] = r_per_km * hjartdal_len
+        network.lines.loc['Hjartdøla - Rød', 'x'] = x_per_km * hjartdal_len
+        network.lines.loc['Hjartdøla - Rød', 'length'] = hjartdal_len
+        print(f"    Rerouted Hjartdøla - Rød → Gromstul_132 ({hjartdal_len:.1f} km)")
+
+        # Add Gromstul → Rød (from line split)
+        if 'Gromstul_Rod_132_split' not in network.lines.index:
+            network.add("Line", "Gromstul_Rod_132_split",
+                         bus0="Gromstul_132", bus1="Rød_132",
+                         r=r_per_km * gromstul_len, x=x_per_km * gromstul_len,
+                         s_nom=280, length=gromstul_len)
+            print(f"    Added 132 kV line: Gromstul - Rød ({gromstul_len} km, from split)")
+
+    # Direct Rød → Gromstul connection (~1 km)
+    if 'Rod_Gromstul_132' not in network.lines.index:
+        network.add("Line", "Rod_Gromstul_132",
+                     bus0="Rød_132", bus1="Gromstul_132",
+                     r=r_per_km * 1.0, x=x_per_km * 1.0,
+                     s_nom=280, length=1.0)
+        print("    Added 132 kV line: Rød - Gromstul (1 km, direct)")
+
+    # Gromstul → Tinnesgata/Svelgfoss (~53.5 km)
+    if 'Gromstul_Tinnesgata_132' not in network.lines.index:
+        network.add("Line", "Gromstul_Tinnesgata_132",
+                     bus0="Gromstul_132", bus1="TINNESGATA",
+                     r=r_per_km * 53.5, x=x_per_km * 53.5,
+                     s_nom=280, length=53.5)
+        print("    Added 132 kV line: Gromstul - Tinnesgata (53.5 km)")
+
+    print("  Gromstul: 1 new bus, 4 connections added")
+
     # Nordagutu - Tinnesgata 132 kV via Grønvollfoss (NVE data)
     # Grønvollfoss-Nordagutu ~30.2 km + Grønvollfoss-Svelgfoss ~11.9 km = 42.1 km
     if 'Nordagutu_Tinnesgata_132' not in network.lines.index:
@@ -2093,7 +2150,7 @@ def plot_network_map(network, buses_df, hydro_csv_path, hydro_shp_path,
         'Songa', 'Kjela', 'Rjukan', 'Vemorktoppen', 'Flatin', 'Hauen',
         'Nordagutu', 'Eidsborg', 'Hjartdøla', 'Einangsmoen',
         'Herøy', 'Herøya_1', 'Herøya_2', 'Knardalstrand', 'Roligheten',
-        'Brevik', 'Sørtveit', 'TINNESGATA',
+        'Brevik', 'Sørtveit', 'TINNESGATA', 'Gromstul',
     ]
     labeled = set()
     for bus, (lat, lon) in bus_latlon.items():
@@ -2313,6 +2370,89 @@ def plot_network_map(network, buses_df, hydro_csv_path, hydro_shp_path,
     plt.savefig('telemark_grid_heroya_zoom.png', dpi=200, bbox_inches='tight',
                 facecolor='white')
     print("  Saved: telemark_grid_heroya_zoom.png")
+    plt.show()
+
+    # ========================
+    # PLOT 4: Gromstul/Rød zoom
+    # ========================
+    print("Plotting Gromstul/Rød area zoom...")
+    fig4, ax4 = plt.subplots(1, 1, figsize=(10, 8))
+    ax4.set_facecolor('#FAFAFA')
+
+    # Bounds around Gromstul and Rød area
+    lat_min_g, lat_max_g = 59.24, 59.30
+    lon_min_g, lon_max_g = 9.48, 9.60
+
+    # Kommune boundaries
+    for km in kommune_polys:
+        ax4.fill(km['lons'], km['lats'], color='#E8E8E8',
+                 edgecolor='#B0B0B0', linewidth=0.5, zorder=1)
+
+    # Lines in area
+    for line in network_lines:
+        v = line['voltage']
+        ax4.plot(line['lons'], line['lats'],
+                 color=VOLTAGE_COLORS.get(v, '#999999'),
+                 linewidth=VOLTAGE_WIDTHS.get(v, 1.0) * 2.5,
+                 linestyle='--' if line['cable'] else '-',
+                 alpha=0.85, zorder=line['zorder'], solid_capstyle='round')
+
+    # Transformer links
+    for link in link_lines:
+        ax4.plot(link['lons'], link['lats'],
+                 color='#666666', linewidth=1.5, linestyle='--',
+                 alpha=0.5, zorder=3)
+
+    # Hydro in area
+    for p in hydro_pts:
+        if lat_min_g <= p['lat'] <= lat_max_g and lon_min_g <= p['lon'] <= lon_max_g:
+            size = max(12, min(100, p['mw'] * 0.5))
+            ax4.scatter(p['lon'], p['lat'], s=size, c='#00ACC1',
+                        edgecolors='#006064', linewidths=0.5, alpha=0.8, zorder=4)
+            ax4.annotate(p['name'] + " (" + str(int(p['mw'])) + " MW)",
+                         (p['lon'], p['lat']), fontsize=6, color='#006064',
+                         textcoords='offset points', xytext=(5, 4), zorder=6)
+
+    # All stations in area — label everything
+    labeled_gromstul = set()
+    for bus, (lat, lon) in bus_latlon.items():
+        if lat_min_g <= lat <= lat_max_g and lon_min_g <= lon <= lon_max_g:
+            if bus.startswith('EXT_'):
+                ax4.plot(lon, lat, '^', color='#FF5722', markersize=8,
+                         markeredgecolor='white', markeredgewidth=0.5, zorder=5)
+                ax4.annotate(bus.replace('EXT_', '(ext) '), (lon, lat),
+                             fontsize=6, color='#FF5722',
+                             textcoords='offset points', xytext=(6, -6),
+                             zorder=7)
+            else:
+                ax4.plot(lon, lat, 's', color='#212121', markersize=8,
+                         markeredgecolor='white', markeredgewidth=0.5, zorder=5)
+                display_name = re.sub(r'_(420|300|145|132|66)$', '', bus)
+                if display_name not in labeled_gromstul:
+                    labeled_gromstul.add(display_name)
+                    ax4.annotate(display_name, (lon, lat),
+                                 fontsize=8, fontweight='bold', color='#212121',
+                                 textcoords='offset points', xytext=(7, -7),
+                                 bbox=dict(boxstyle='round,pad=0.2',
+                                           facecolor='white',
+                                           edgecolor='#AAAAAA', alpha=0.9),
+                                 zorder=7)
+
+    ax4.set_xlim(lon_min_g, lon_max_g)
+    ax4.set_ylim(lat_min_g, lat_max_g)
+    ax4.set_xlabel('Longitude', fontsize=10)
+    ax4.set_ylabel('Latitude', fontsize=10)
+    ax4.set_title('Gromstul / Rød Area — Detail View\n'
+                  'Gromstul koblingsstasjon and Rød transformer station',
+                  fontsize=13, fontweight='bold', pad=12)
+    ax4.legend(handles=legend_elements, loc='upper left', fontsize=8,
+               framealpha=0.95, edgecolor='#CCCCCC')
+    ax4.tick_params(labelsize=8)
+    ax4.set_aspect(1.8)
+    plt.tight_layout()
+    plt.savefig('telemark_grid_gromstul_zoom.png', dpi=200, bbox_inches='tight',
+                facecolor='white')
+    print("  Saved: telemark_grid_gromstul_zoom.png")
     plt.show()
 
 

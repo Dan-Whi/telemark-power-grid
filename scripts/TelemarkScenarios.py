@@ -44,7 +44,7 @@ PORSGRUNN_INDUSTRY_MULTIPLIER = 4.12   # 312% increase
 BAMBLE_INDUSTRY_MULTIPLIER = 2.16      # 116% increase
 
 # - Google datacenter
-DATACENTER_BUS = 'Rød_132'
+DATACENTER_BUS = 'Gromstul_132'
 DATACENTER_FULL_CAPACITY_MW = 840.0
 DATACENTER_CAPACITY_FACTOR = 0.80      # 80% of full capacity
 DATACENTER_MW = DATACENTER_FULL_CAPACITY_MW * DATACENTER_CAPACITY_FACTOR  # 672 MW
@@ -52,7 +52,7 @@ DATACENTER_MW = DATACENTER_FULL_CAPACITY_MW * DATACENTER_CAPACITY_FACTOR  # 672 
 # - SMR (Small Modular Reactor)
 SMR_CAPACITY_MW = 300.0
 SMR_HEROYA_BUS = 'Herøy_132'           # Co-located with Porsgrunn industry
-SMR_DATACENTER_BUS = 'Rød_132'         # Co-located with datacenter
+SMR_DATACENTER_BUS = 'Gromstul_132'    # Co-located with datacenter
 
 # - Large conventional nuclear
 LARGE_NUCLEAR_MW = 1000.0

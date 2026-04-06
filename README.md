@@ -4,7 +4,7 @@ A PyPSA-based power system model of the Telemark region in Norway, investigating
 
 ## Overview
 
-This project models the transmission (420/300 kV) and regional (132/66 kV) power grid in Telemark county using [PyPSA](https://pypsa.org/). The model runs hourly optimal power flow (8,784 hours) across four scenarios to evaluate how nuclear energy could support growing electricity demand in the Grenland industrial area.
+This project models the transmission (420/300 kV) and regional (132/66 kV) power grid in Telemark county using [PyPSA](https://pypsa.org/). The model runs hourly optimal power flow (8,784 hours) across four scenarios to evaluate how nuclear energy could support growing electricity demand in the Grenland area.
 
 ![Telemark power grid network topology](scripts/telemark_grid_map.png)
 
@@ -19,8 +19,8 @@ This project models the transmission (420/300 kV) and regional (132/66 kV) power
 
 ## Model components
 
-- **76 buses** across 4 voltage levels (420, 300, 132, 66 kV)
-- **96 overhead lines and cables** totalling ~1,900 km
+- **77 buses** across 4 voltage levels (420, 300, 132, 66 kV)
+- **99 overhead lines and cables** totalling ~2,000 km
 - **13 transformer links** connecting voltage levels
 - **120 hydro generators** (2,677 MW) with hourly availability profiles
 - **2 solar generators** (20 MW) with hourly irradiance profiles
@@ -30,8 +30,8 @@ This project models the transmission (420/300 kV) and regional (132/66 kV) power
 ## Scenarios
 
 1. **Base case** — Current 2024 demand with existing hydro + solar generation
-2. **Increased demand** — Porsgrunn industry ×4.12, Bamble industry ×2.16, datacenter 840 MW (80% CF) at Rød
-3. **Co-located SMRs** — Increased demand + 2×300 MW SMR at Herøya and Rød (90% CF, 34-day planned outage)
+2. **Increased demand** — Porsgrunn industry ×4.12, Bamble industry ×2.16, datacenter 840 MW (80% CF) at Gromstul
+3. **Co-located SMRs** — Increased demand + 2×300 MW SMR at Herøya and Gromstul (90% CF, 34-day planned outage)
 4. **Large nuclear** — Increased demand + 1000 MW conventional nuclear at Grenland 420 kV (90% CF, 34-day planned outage)
 
 ## Project structure
@@ -96,7 +96,7 @@ Run scripts in sequence — each builds on the previous output:
 - **Industry in Porsgrunn** → Split across Herøy_132 (40%), Herøya_1_132 (20%), Herøya_2_132 (40%)
 - **Industry in Bamble** → Split 50/50 between RØNNINGEN and Brevik
 - **Households and business** → Distributed evenly across buses in each kommune
-- **Datacenter at Rød** → 840 MW nameplate at 80% utilisation (672 MW)
+- **Datacenter at Gromstul** → 840 MW nameplate at 80% utilisation (672 MW)
 - Manual underground cable connections: Opdalen–Sørtveit, Knardalstrand–Herøya 1, Knardalstrand–Herøya 2 (×2), Knardalstrand–Roligheten, Roligheten–Herøya 2, Herøya 1–Herøy, Brevik–Brevik_24kV, Moflata–Århus
 
 ## Requirements
