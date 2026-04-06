@@ -93,11 +93,11 @@ Run scripts in sequence — each builds on the previous output:
 
 ## Load distribution
 
-- **Industry in Porsgrunn** → Split across Herøy_132 (40%), Herøya_1_132 (20%), Herøya_2_132 (40%)
+- **Industry in Porsgrunn** → Split across Herøya_3_300 (30%), Herøya_2a_132 (20%), Roligheten_132 (20%), Herøya_2b_132 (15%), Herøya_1_132 (15%)
 - **Industry in Bamble** → Split 50/50 between RØNNINGEN and Brevik
 - **Households and business** → Distributed evenly across buses in each kommune
 - **Datacenter at Gromstul** → 840 MW nameplate at 80% utilisation (672 MW)
-- Manual underground cable connections: Opdalen–Sørtveit, Knardalstrand–Herøya 1, Knardalstrand–Herøya 2 (×2), Knardalstrand–Roligheten, Roligheten–Herøya 2, Herøya 1–Herøy, Brevik–Brevik_24kV, Moflata–Århus
+- Manual underground cable connections: Opdalen–Sørtveit, Herøy–Herøya 3 (300 kV), Herøy–Herøya 1, Knardalstrand–Herøya 1, Knardalstrand–Roligheten, Roligheten–Herøya 2a, Brevik–Brevik_24kV, Moflata–Århus
 
 ## Requirements
 

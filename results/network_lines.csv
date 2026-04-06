@@ -14,7 +14,7 @@ Songa - Vemorktoppen,Songa,Vemorktoppen_300,1000.0
 Tokke - T_Eidsborg (Vinje),Tokke,Eidsborg,1000.0
 Lio - Eidsborg,LIO_300,Eidsborg,1000.0
 T_Flatin - Rød,Flatin,Rød_300,1000.0
-Kvilldal - Rjukan,Vemorktoppen_420,EXT_Rjukan,1500.0
+Kvilldal - Rjukan,Rjukan_420,EXT_Rjukan,1500.0
 Vinje - Songa,Vinje,Songa,1000.0
 Vemorktoppen - Flesaker,Vemorktoppen_300,EXT_Flesaker,1000.0
 Grenland - Rød,Grenland_420,Rød_420,1500.0
@@ -73,7 +73,6 @@ LIO-ÅMOT,LIO_66,AAMOT,100.0
 S 132 HOLTANE-GJERSTAD,EXT_S_132_HOLTANE,T_66_HAUGHOLT_132,280.0
 TINNESGATA_Hydro_Rjukan_Naringspark_132_manual,TINNESGATA,Hydro_Rjukan_Næringspark,280.0
 TINNESGATA_Hjartdola_132_manual,TINNESGATA,Hjartdøla,280.0
-Rjukan_420_Vemorktoppen_420_manual,Rjukan_420,Vemorktoppen_420,1500.0
 Grenland_Tordal_132_parallel_manual,Grenland_132,Tørdal,280.0
 Tordal_Einangsmoen_132_parallel_manual,Tørdal,Einangsmoen,280.0
 Einangsmoen_Skrimsdalen_132_parallel_manual,Einangsmoen,SKRIMSDALEN,280.0
@@ -81,12 +80,15 @@ SKRIMSDALEN_EXT_Bjorgedalen_manual,SKRIMSDALEN,EXT_Bjørgedalen,280.0
 Opdalen_Sørtveit_cable,Opdalen,Sørtveit_132,280.0
 Bamble_Porsgrunn_300,Bamble_300,Porsgrunn_300,1000.0
 Rod_Tveiten_300,Rød_300,EXT_Tveiten,1000.0
-Knardalstrand_Heroya2_cable_1,Knardalstrand_132,Herøya_2_132,280.0
-Knardalstrand_Heroya2_cable_2,Knardalstrand_132,Herøya_2_132,280.0
+Heroy_Heroya3_cable,Herøy_300,Herøya_3_300,1000.0
+Heroy_Heroya1_cable,Herøy_132,Herøya_1_132,280.0
+Knardalstrand_Heroya2a_line_1,Knardalstrand_132,Herøya_2a_132,280.0
+Knardalstrand_Heroya2a_line_2,Knardalstrand_132,Herøya_2a_132,280.0
+Knardalstrand_Heroya2b_line_1,Knardalstrand_132,Herøya_2b_132,280.0
+Knardalstrand_Heroya2b_line_2,Knardalstrand_132,Herøya_2b_132,280.0
 Knardalstrand_Roligheten_cable,Knardalstrand_132,Roligheten_132,280.0
-Roligheten_Heroya2_cable,Roligheten_132,Herøya_2_132,280.0
+Roligheten_Heroya2a_cable,Roligheten_132,Herøya_2a_132,280.0
 Knardalstrand_Heroya1_cable,Knardalstrand_132,Herøya_1_132,280.0
-Heroya1_Heroya3_cable,Herøya_1_132,Herøy_132,280.0
 Brevik_24kV_cable,Brevik_24kV,Brevik,100.0
 Gromstul_Rod_132_split,Gromstul_132,Rød_132,280.0
 Rod_Gromstul_132,Rød_132,Gromstul_132,280.0

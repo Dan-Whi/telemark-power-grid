@@ -59,7 +59,7 @@ SCENARIO_LABELS = {
 }
 
 GRENLAND_BUSES = [
-    'Herøy_132', 'Herøy_300', 'Herøya_1_132', 'Herøya_2_132',
+    'Herøya_3_300', 'Herøy_300', 'Herøya_1_132', 'Herøya_2a_132', 'Herøya_2b_132',
     'Knardalstrand_132', 'Roligheten_132',
     'Porsgrunn_132', 'Porsgrunn_300',
     'Grenland_132', 'Grenland_420', 'Rød_132', 'Rød_300', 'Rød_420', 'Gromstul_132',
@@ -965,6 +965,42 @@ def plot_grenland_supply_extremes(grenland_results_dict, extreme_hours, output_d
 # Main
 # ---------------------------------------------------------------------
 
+def plot_spot_price(output_dir):
+    """Plot NO2 day-ahead spot price through 2024."""
+    import glob
+    price_file = glob.glob(str(DATA_DIR / "GUI_ENERGY_PRICES_*.csv"))[0]
+    df = pd.read_csv(price_file)
+    timestamps = df.iloc[:, 0].str.split(' - ').str[0].str.strip()
+    timestamps = timestamps.str.replace(r'\s*\(CES?T\)', '', regex=True)
+    df['timestamp'] = pd.to_datetime(timestamps, format='%d/%m/%Y %H:%M:%S')
+    df['price'] = pd.to_numeric(df.iloc[:, 3], errors='coerce')
+    df = df.dropna(subset=['price']).set_index('timestamp').sort_index()
+
+    # Weekly rolling average for smoothed line
+    weekly = df['price'].rolling(168, center=True).mean()
+
+    fig, ax = plt.subplots(figsize=(14, 5))
+    ax.plot(df.index, df['price'], color='#90CAF9', linewidth=0.3, alpha=0.6,
+            label='Hourly price')
+    ax.plot(df.index, weekly, color='#1565C0', linewidth=1.5,
+            label='7-day rolling average')
+    ax.axhline(df['price'].mean(), color='#D32F2F', linestyle='--', linewidth=1,
+               label=f'Annual mean ({df["price"].mean():.1f} EUR/MWh)')
+    ax.set_xlabel('Date', fontsize=10)
+    ax.set_ylabel('Day-ahead price (EUR/MWh)', fontsize=10)
+    ax.set_title('NO2 Day-Ahead Spot Price — 2024', fontsize=13, fontweight='bold')
+    ax.legend(fontsize=9)
+    ax.xaxis.set_major_formatter(mdates.DateFormatter('%b'))
+    ax.xaxis.set_major_locator(mdates.MonthLocator())
+    ax.set_xlim(df.index[0], df.index[-1])
+    ax.grid(axis='y', alpha=0.3)
+    plt.tight_layout()
+    plt.savefig(output_dir / 'spot_price_2024.png', dpi=200, bbox_inches='tight',
+                facecolor='white')
+    print(f"  Saved: spot_price_2024.png")
+    plt.show()
+
+
 def main():
     print("=" * 60)
     print("TELEMARK POWER GRID - RESULTS PLOTTING")
@@ -1031,6 +1067,9 @@ def main():
             min_pie_radius=0.003,
             max_pie_radius=0.022,
         )
+
+    # --- Spot price plot ---
+    plot_spot_price(RESULTS_DIR / 'plots')
 
     print("\n" + "=" * 60)
     print("PLOTTING COMPLETE")

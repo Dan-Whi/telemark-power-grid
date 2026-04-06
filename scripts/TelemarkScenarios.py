@@ -51,7 +51,7 @@ DATACENTER_MW = DATACENTER_FULL_CAPACITY_MW * DATACENTER_CAPACITY_FACTOR  # 672 
 
 # - SMR (Small Modular Reactor)
 SMR_CAPACITY_MW = 300.0
-SMR_HEROYA_BUS = 'Herøy_132'           # Co-located with Porsgrunn industry
+SMR_HEROYA_BUS = 'Herøya_1_132'        # Co-located with Porsgrunn industry
 SMR_DATACENTER_BUS = 'Gromstul_132'    # Co-located with datacenter
 
 # - Large conventional nuclear

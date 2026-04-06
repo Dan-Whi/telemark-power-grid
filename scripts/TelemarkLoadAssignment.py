@@ -13,7 +13,7 @@ Input:  telemark_pypsa_export/ (from TelemarkNetworkTopology.py)
 Output: telemark_loaded_network/ (PyPSA network with loads)
 
 Load distribution:
-  - Industry in Porsgrunn  -> Herøy_132 (Herøya industrial area)
+  - Industry in Porsgrunn  -> Herøya_1/2a/2b_132 (Herøya industrial area)
   - Industry in Bamble     -> split 50/50 RØNNINGEN + Brevik
   - Households & business  -> distributed across remaining buses in kommune
 
@@ -79,9 +79,9 @@ GROUP_MAP = {
 
 # Industry loads that go to specific buses instead of being distributed
 INDUSTRY_BUS_OVERRIDES = {
-    4001: {  # Porsgrunn — distributed across Herøya island buses
-        'buses': ['Herøy_132', 'Herøya_1_132', 'Herøya_2_132'],
-        'shares': [0.4, 0.2, 0.4],  # proportional to cable capacity feeding each bus
+    4001: {  # Porsgrunn — distributed across Herøya/Roligheten island buses
+        'buses': ['Herøya_3_300', 'Herøya_2a_132', 'Roligheten_132', 'Herøya_2b_132', 'Herøya_1_132'],
+        'shares': [0.30, 0.20, 0.20, 0.15, 0.15],  # proportional to station size/capacity
     },
     4012: {  # Bamble
         'buses': ['RØNNINGEN_TRANSFORMATORSTASJON', 'Brevik'],
@@ -93,6 +93,9 @@ KOMMUNE_BUS_OVERRIDES = {
     4028: ['Flatin'],                    # Kviteseid
     4030: ['SKRIMSDALEN', 'Einangsmoen'] # Nissedal
 }
+
+# Buses that should never receive loads (cable transition stations, pass-through)
+NO_LOAD_BUSES = ['Herøy_300', 'Herøy_132']  # Cable transition station only
 
 # --------------------------------------------------------------------------
 # STEP 1: LOAD AND FILTER CONSUMPTION DATA
@@ -268,6 +271,7 @@ def create_load_assignment(df_consumption, bus_metadata, network):
                                    key=lambda b: network.buses.loc[b, 'v_nom'])
                         valid_buses.append(best)
 
+            valid_buses = [b for b in valid_buses if b not in NO_LOAD_BUSES]
             kommune_buses[knr] = valid_buses
 
     # Report mapping
