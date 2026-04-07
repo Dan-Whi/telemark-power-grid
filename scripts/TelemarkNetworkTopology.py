@@ -1644,6 +1644,50 @@ def build_network(buses_df, transmission_lines, regional_lines,
     print("  Såheim/Frøystul area rebuilt")
 
     # ------------------------------------------------------------------
+    # Mår switching station (132 kV)
+    # ------------------------------------------------------------------
+    # Mår is the main 132 kV switching station near Rjukan. All 132 kV
+    # lines and local hydro generators connect here. Rjukan_132 only has
+    # two 132 kV lines to Mår and the 420/132 transformer.
+    # ------------------------------------------------------------------
+    print("\n  Adding Mår switching station...")
+
+    maar_xy = latlon_to_utm33(59.88402, 8.67789)
+    if 'Mår_132' not in network.buses.index:
+        network.add("Bus", "Mår_132", v_nom=132, x=maar_xy[0], y=maar_xy[1])
+        print("    Added bus: Mår_132")
+
+    # Reroute Såheim-Mår lines from Rjukan_132 to Mår_132
+    for line_name in list(network.lines.index):
+        bus0 = network.lines.loc[line_name, 'bus0']
+        bus1 = network.lines.loc[line_name, 'bus1']
+        if bus1 == 'Rjukan_132' and 'Mår' in line_name:
+            network.lines.loc[line_name, 'bus1'] = 'Mår_132'
+            print(f"    Rerouted {line_name}: Rjukan_132 → Mår_132")
+        elif bus0 == 'Rjukan_132' and 'Mår' in line_name:
+            network.lines.loc[line_name, 'bus0'] = 'Mår_132'
+            print(f"    Rerouted {line_name}: Rjukan_132 → Mår_132")
+
+    # Add 2× 132 kV lines: Mår → Rjukan (~0.15 km each)
+    for i in [1, 2]:
+        name = f"Maar_Rjukan_132_{i}"
+        if name not in network.lines.index:
+            r, x, s_nom = compute_line_impedance(132, 150)
+            network.add("Line", name,
+                        bus0="Mår_132", bus1="Rjukan_132",
+                        r=r, x=x, s_nom=s_nom, length=0.15)
+    print("    Added 2 × 132 kV lines: Mår → Rjukan (0.15 km)")
+
+    # Move all hydro generators from Rjukan_132 to Mår_132
+    rjukan_generators = [gen for gen in network.generators.index
+                         if network.generators.loc[gen, 'bus'] == 'Rjukan_132']
+    for gen in rjukan_generators:
+        network.generators.loc[gen, 'bus'] = 'Mår_132'
+        print(f"    Moved {gen}: Rjukan_132 → Mår_132")
+
+    print("  Mår switching station added")
+
+    # ------------------------------------------------------------------
     # Gromstul koblingsstasjon (132 kV switching station for datacenter)
     # ------------------------------------------------------------------
     # Built by Lede for datacenter at Gromstul, ~1 km from Rød.
@@ -1737,15 +1781,53 @@ def build_network(buses_df, transmission_lines, regional_lines,
                      r=0.001, x=0.01, s_nom=100, length=0.1)
         print("  Added internal connection: EIKA_TRAFOSTASJON - Eika_66_kV")
 
-    # Eika - Lio 66 kV line (OpenInfraMap verified, ~80 km)
-    if 'Eika_Lio_66' not in network.lines.index:
-        r_per_km = LINE_PARAMS[66]['r_per_km']
-        x_per_km = LINE_PARAMS[66]['x_per_km']
-        network.add("Line", "Eika_Lio_66",
-                     bus0="EIKA_TRAFOSTASJON", bus1="LIO_66",
-                     r=r_per_km * 80, x=x_per_km * 80,
-                     s_nom=100, length=80)
-        print("  Added 66 kV line: Eika - Lio (80 km)")
+    # Eika - Lio 66 kV corridor via Kolltveit, Kviteseid, Osen, Åmdal
+    # (OpenInfraMap + NVE verified)
+    eika_lio_buses = {
+        'Kolltveit_66': (135661.12, 6606240.40),
+        'Kviteseid_66': (128229.14, 6605988.37),
+        'Osen_66':      (112502.26, 6599601.63),
+        'Åmdal_66':     (105518.19, 6601154.51),
+    }
+    for bus_name, (bx, by) in eika_lio_buses.items():
+        if bus_name not in network.buses.index:
+            network.add("Bus", bus_name, v_nom=66, x=bx, y=by)
+            print(f"  Added bus: {bus_name}")
+
+    r66 = LINE_PARAMS[66]['r_per_km']
+    x66 = LINE_PARAMS[66]['x_per_km']
+    s66 = LINE_PARAMS[66]['s_nom']
+
+    eika_lio_segments = [
+        ('Eika_Kolltveit_66',   'EIKA_TRAFOSTASJON', 'Kolltveit_66', 12),
+        ('Kolltveit_Kviteseid_66', 'Kolltveit_66', 'Kviteseid_66', 10),
+        ('Kviteseid_Osen_66',   'Kviteseid_66',   'Osen_66',       22),
+        ('Osen_Amdal_66',       'Osen_66',        'Åmdal_66',       9),
+        ('Amdal_Lio_66',        'Åmdal_66',       'LIO_66',        16),
+    ]
+    for name, bus0, bus1, length in eika_lio_segments:
+        if name not in network.lines.index:
+            network.add("Line", name,
+                        bus0=bus0, bus1=bus1,
+                        r=r66 * length, x=x66 * length,
+                        s_nom=s66, length=length)
+    print("  Added 66 kV corridor: Eika - Kolltveit - Kviteseid - Osen - Åmdal - Lio (69 km)")
+
+    # Reassign hydro generators to correct stations on this corridor
+    generator_moves = {
+        'HYDRO_Åmdal':       'Åmdal_66',
+        'HYDRO_Osen':        'Osen_66',
+        'HYDRO_Skree':       'Åmdal_66',
+        'HYDRO_Gausbu':      'Åmdal_66',
+        'HYDRO_Flatlandsåi': 'Kviteseid_66',
+        'HYDRO_Heiåi':       'Kviteseid_66',
+        'HYDRO_Mærdalsåi':   'Kviteseid_66',
+    }
+    for gen_name, new_bus in generator_moves.items():
+        if gen_name in network.generators.index:
+            old_bus = network.generators.loc[gen_name, 'bus']
+            network.generators.loc[gen_name, 'bus'] = new_bus
+            print(f"    Moved {gen_name}: {old_bus} → {new_bus}")
 
     # Tokke - Flesaker 300 kV line (NVE data, 115 km, skipped during parsing)
     if 'Tokke_Flesaker_300' not in network.lines.index:
@@ -2339,7 +2421,7 @@ def plot_network_map(network, buses_df, hydro_csv_path, hydro_shp_path,
         'Nordagutu', 'Eidsborg', 'Hjartdøla', 'Einangsmoen',
         'Herøy', 'Herøya_1', 'Herøya_2a', 'Herøya_2b', 'Herøya_3', 'Knardalstrand', 'Roligheten',
         'Brevik', 'Sørtveit', 'TINNESGATA', 'Gromstul', 'Såheim', 'Frøystul',
-        'Hydro_Rjukan_Næringspark',
+        'Hydro_Rjukan_Næringspark', 'Mår', 'Kolltveit', 'Kviteseid', 'Osen', 'Åmdal',
     ]
     labeled = set()
     for bus, (lat, lon) in bus_latlon.items():
