@@ -1138,14 +1138,15 @@ def build_network(buses_df, transmission_lines, regional_lines,
     # 6B. Add manually restored internal lines
     # ------------------------------------------------------------------
     
-    # Missing 132 kV line: TINNESGATA - Hydro_Rjukan_Næringspark (ca. 50 km)
+    # Missing 132 kV line: TINNESGATA - Såheim (ca. 50 km)
+    # Note: bus is still named Hydro_Rjukan_Næringspark here; renamed to Såheim_132 later
     if 'TINNESGATA' in network.buses.index and 'Hydro_Rjukan_Næringspark' in network.buses.index:
-        if 'TINNESGATA_Hydro_Rjukan_Naringspark_132_manual' not in network.lines.index:
+        if 'TINNESGATA_Saheim_132_manual' not in network.lines.index:
             length_m = 50000
             r, x, s_nom = compute_line_impedance(132, length_m)
             network.add(
                 "Line",
-                "TINNESGATA_Hydro_Rjukan_Naringspark_132_manual",
+                "TINNESGATA_Saheim_132_manual",
                 bus0="TINNESGATA",
                 bus1="Hydro_Rjukan_Næringspark",
                 r=r,
@@ -1153,7 +1154,7 @@ def build_network(buses_df, transmission_lines, regional_lines,
                 s_nom=s_nom,
                 length=length_m / 1000.0
                 )
-            print("  Added manual 132 kV line: TINNESGATA - Hydro_Rjukan_Næringspark")
+            print("  Added manual 132 kV line: TINNESGATA - Såheim")
 
     # Missing 132 kV line: TINNESGATA - Hjartdøla (ca. 30 km)
     if 'TINNESGATA' in network.buses.index and 'Hjartdøla' in network.buses.index:
@@ -1564,6 +1565,83 @@ def build_network(buses_df, transmission_lines, regional_lines,
         elif bus1 == 'Brevik_24kV' and bus0 == 'Langesund':
             network.lines.loc[line_name, 'bus1'] = 'Brevik'
             print(f"  Rerouted {line_name}: Brevik_24kV → Brevik (132 kV)")
+
+    # ------------------------------------------------------------------
+    # Såheim / Frøystul / Hydro Rjukan Næringspark area
+    # ------------------------------------------------------------------
+    # Hydro_Rjukan_Næringspark (from NVE) is actually Såheim transformer
+    # station. Hydro Rjukan Næringspark is a separate bus 1 km away.
+    # Frøystul kraftverk has its own 132 kV transformer station connected
+    # to Såheim.
+    # ------------------------------------------------------------------
+    print("\n  Rebuilding Såheim/Frøystul area topology...")
+
+    # Rename Hydro_Rjukan_Næringspark → Såheim_132
+    if 'Hydro_Rjukan_Næringspark' in network.buses.index:
+        old_xy = (network.buses.loc['Hydro_Rjukan_Næringspark', 'x'],
+                  network.buses.loc['Hydro_Rjukan_Næringspark', 'y'])
+        network.add("Bus", "Såheim_132", v_nom=132, x=old_xy[0], y=old_xy[1])
+
+        # Reroute all lines referencing the old bus
+        for line_name in list(network.lines.index):
+            if network.lines.loc[line_name, 'bus0'] == 'Hydro_Rjukan_Næringspark':
+                network.lines.loc[line_name, 'bus0'] = 'Såheim_132'
+            if network.lines.loc[line_name, 'bus1'] == 'Hydro_Rjukan_Næringspark':
+                network.lines.loc[line_name, 'bus1'] = 'Såheim_132'
+
+        # Reroute generators
+        for gen in list(network.generators.index):
+            if network.generators.loc[gen, 'bus'] == 'Hydro_Rjukan_Næringspark':
+                network.generators.loc[gen, 'bus'] = 'Såheim_132'
+
+        # Reroute links (transformers)
+        for link in list(network.links.index):
+            if network.links.loc[link, 'bus0'] == 'Hydro_Rjukan_Næringspark':
+                network.links.loc[link, 'bus0'] = 'Såheim_132'
+            if network.links.loc[link, 'bus1'] == 'Hydro_Rjukan_Næringspark':
+                network.links.loc[link, 'bus1'] = 'Såheim_132'
+
+        network.remove("Bus", "Hydro_Rjukan_Næringspark")
+        print("    Renamed Hydro_Rjukan_Næringspark → Såheim_132")
+
+    # Add Hydro Rjukan Næringspark as separate bus, 1 km from Såheim
+    saheim_xy = (network.buses.loc['Såheim_132', 'x'],
+                 network.buses.loc['Såheim_132', 'y'])
+    hydro_rjukan_xy = (saheim_xy[0] + 500, saheim_xy[1] + 200)  # slight offset
+    if 'Hydro_Rjukan_Næringspark' not in network.buses.index:
+        network.add("Bus", "Hydro_Rjukan_Næringspark", v_nom=132,
+                    x=hydro_rjukan_xy[0], y=hydro_rjukan_xy[1])
+        print("    Added bus: Hydro_Rjukan_Næringspark (132 kV)")
+
+    # Såheim → Hydro Rjukan Næringspark: 132 kV line (1 km)
+    if 'Saheim_Hydro_Rjukan_line' not in network.lines.index:
+        r, x, s_nom = compute_line_impedance(132, 1000)
+        network.add("Line", "Saheim_Hydro_Rjukan_line",
+                    bus0="Såheim_132", bus1="Hydro_Rjukan_Næringspark",
+                    r=r, x=x, s_nom=s_nom, length=1.0)
+        print("    Added 132 kV line: Såheim → Hydro Rjukan Næringspark (1 km)")
+
+    # Add Frøystul_132 bus
+    froystul_xy = latlon_to_utm33(59.82469, 8.34610)
+    if 'Frøystul_132' not in network.buses.index:
+        network.add("Bus", "Frøystul_132", v_nom=132,
+                    x=froystul_xy[0], y=froystul_xy[1])
+        print("    Added bus: Frøystul_132")
+
+    # Frøystul → Såheim: 132 kV line (15 km)
+    if 'Froystul_Saheim_line' not in network.lines.index:
+        r, x, s_nom = compute_line_impedance(132, 15000)
+        network.add("Line", "Froystul_Saheim_line",
+                    bus0="Frøystul_132", bus1="Såheim_132",
+                    r=r, x=x, s_nom=s_nom, length=15.0)
+        print("    Added 132 kV line: Frøystul → Såheim (15 km)")
+
+    # Move Frøystul generator from Vemorktoppen_300 to Frøystul_132
+    if 'HYDRO_Frøystul' in network.generators.index:
+        network.generators.loc['HYDRO_Frøystul', 'bus'] = 'Frøystul_132'
+        print("    Moved HYDRO_Frøystul: Vemorktoppen_300 → Frøystul_132")
+
+    print("  Såheim/Frøystul area rebuilt")
 
     # ------------------------------------------------------------------
     # Gromstul koblingsstasjon (132 kV switching station for datacenter)
@@ -2260,7 +2338,8 @@ def plot_network_map(network, buses_df, hydro_csv_path, hydro_shp_path,
         'Songa', 'Kjela', 'Rjukan', 'Vemorktoppen', 'Flatin', 'Hauen',
         'Nordagutu', 'Eidsborg', 'Hjartdøla', 'Einangsmoen',
         'Herøy', 'Herøya_1', 'Herøya_2a', 'Herøya_2b', 'Herøya_3', 'Knardalstrand', 'Roligheten',
-        'Brevik', 'Sørtveit', 'TINNESGATA', 'Gromstul',
+        'Brevik', 'Sørtveit', 'TINNESGATA', 'Gromstul', 'Såheim', 'Frøystul',
+        'Hydro_Rjukan_Næringspark',
     ]
     labeled = set()
     for bus, (lat, lon) in bus_latlon.items():
@@ -2565,6 +2644,88 @@ def plot_network_map(network, buses_df, hydro_csv_path, hydro_shp_path,
     plt.savefig('telemark_grid_gromstul_zoom.png', dpi=200, bbox_inches='tight',
                 facecolor='white')
     print("  Saved: telemark_grid_gromstul_zoom.png")
+    plt.show()
+
+    # ========================
+    # PLOT 5: Vemorktoppen/Rjukan zoom
+    # ========================
+    print("Plotting Vemorktoppen/Rjukan area zoom...")
+    fig5, ax5 = plt.subplots(1, 1, figsize=(10, 8))
+    ax5.set_facecolor('#FAFAFA')
+
+    lat_min_v, lat_max_v = 59.81, 59.91
+    lon_min_v, lon_max_v = 8.30, 8.75
+
+    # Kommune boundaries
+    for km in kommune_polys:
+        ax5.fill(km['lons'], km['lats'], color='#E8E8E8',
+                 edgecolor='#B0B0B0', linewidth=0.5, zorder=1)
+
+    # Lines in area
+    for line in network_lines:
+        v = line['voltage']
+        ax5.plot(line['lons'], line['lats'],
+                 color=VOLTAGE_COLORS.get(v, '#999999'),
+                 linewidth=VOLTAGE_WIDTHS.get(v, 1.0) * 2.5,
+                 linestyle='--' if line['cable'] else '-',
+                 alpha=0.85, zorder=line['zorder'], solid_capstyle='round')
+
+    # Transformer links
+    for link in link_lines:
+        ax5.plot(link['lons'], link['lats'],
+                 color='#666666', linewidth=1.5, linestyle='--',
+                 alpha=0.5, zorder=3)
+
+    # Hydro in area
+    for p in hydro_pts:
+        if lat_min_v <= p['lat'] <= lat_max_v and lon_min_v <= p['lon'] <= lon_max_v:
+            size = max(12, min(100, p['mw'] * 0.5))
+            ax5.scatter(p['lon'], p['lat'], s=size, c='#00ACC1',
+                        edgecolors='#006064', linewidths=0.5, alpha=0.8, zorder=4)
+            ax5.annotate(p['name'] + " (" + str(int(p['mw'])) + " MW)",
+                         (p['lon'], p['lat']), fontsize=6, color='#006064',
+                         textcoords='offset points', xytext=(5, 4), zorder=6)
+
+    # All stations in area
+    labeled_vemork = set()
+    for bus, (lat, lon) in bus_latlon.items():
+        if lat_min_v <= lat <= lat_max_v and lon_min_v <= lon <= lon_max_v:
+            if bus.startswith('EXT_'):
+                ax5.plot(lon, lat, '^', color='#FF5722', markersize=8,
+                         markeredgecolor='white', markeredgewidth=0.5, zorder=5)
+                ax5.annotate(bus.replace('EXT_', '(ext) '), (lon, lat),
+                             fontsize=6, color='#FF5722',
+                             textcoords='offset points', xytext=(6, -6),
+                             zorder=7)
+            else:
+                ax5.plot(lon, lat, 's', color='#212121', markersize=8,
+                         markeredgecolor='white', markeredgewidth=0.5, zorder=5)
+                display_name = re.sub(r'_(420|300|145|132|66)$', '', bus)
+                if display_name not in labeled_vemork:
+                    labeled_vemork.add(display_name)
+                    ax5.annotate(display_name, (lon, lat),
+                                 fontsize=8, fontweight='bold', color='#212121',
+                                 textcoords='offset points', xytext=(7, -7),
+                                 bbox=dict(boxstyle='round,pad=0.2',
+                                           facecolor='white',
+                                           edgecolor='#AAAAAA', alpha=0.9),
+                                 zorder=7)
+
+    ax5.set_xlim(lon_min_v, lon_max_v)
+    ax5.set_ylim(lat_min_v, lat_max_v)
+    ax5.set_xlabel('Longitude', fontsize=10)
+    ax5.set_ylabel('Latitude', fontsize=10)
+    ax5.set_title('Vemorktoppen / Rjukan Area — Detail View\n'
+                  'Vemorktoppen switching station and Rjukan transformer station',
+                  fontsize=13, fontweight='bold', pad=12)
+    ax5.legend(handles=legend_elements, loc='upper left', fontsize=8,
+               framealpha=0.95, edgecolor='#CCCCCC')
+    ax5.tick_params(labelsize=8)
+    ax5.set_aspect(1.8)
+    plt.tight_layout()
+    plt.savefig('telemark_grid_vemork_zoom.png', dpi=200, bbox_inches='tight',
+                facecolor='white')
+    print("  Saved: telemark_grid_vemork_zoom.png")
     plt.show()
 
 

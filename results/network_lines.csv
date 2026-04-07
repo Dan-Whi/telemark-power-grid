@@ -29,7 +29,7 @@ Hjartdøla - Rød,Hjartdøla,Gromstul_132,280.0
 G4,Grenland_132,Voll,280.0
 Bolvik -Knardalstrand 1.,Grenland_132,Knardalstrand_132,280.0
 Gvarv - Kåsa bryteren del 2,Gvarv_66_kV_66,Vrangfoss_132_kV_66,100.0
-Såheim - Mår,Hydro_Rjukan_Næringspark,Rjukan_132,280.0
+Såheim - Mår,Såheim_132,Rjukan_132,280.0
 Århus - Rød,Århus,Rød_132,280.0
 Brevik - Rafnes,RØNNINGEN_TRANSFORMATORSTASJON,Brevik,280.0
 Nordagutu - Rød,Nordagutu,Rød_132,280.0
@@ -63,7 +63,7 @@ Porsgrunn - Hovholt 1,Porsgrunn_132,Hovholt_132,280.0
 Nordagutu - Gvarv,Nordagutu,Gvarv_66_kV_132,280.0
 Eika - Gvarv,EIKA_TRAFOSTASJON,Gvarv_66_kV_66,100.0
 TRød - Frogner,Rød_132,Frogner,280.0
-Mår - Såheim,Hydro_Rjukan_Næringspark,Rjukan_132,280.0
+Mår - Såheim,Såheim_132,Rjukan_132,280.0
 Kåsa - Ulefoss,Vrangfoss_132_kV_66,Holla,100.0
 Hovholt - Brevik 1,Hovholt_132,Brevik,280.0
 Knardalstrand - Klyve,Knardalstrand_132,Klyve,280.0
@@ -71,7 +71,7 @@ Myrene - Meen 2,Hauen,Myrene,280.0
 EINANGSMOEN - SKRIMSDALEN,SKRIMSDALEN,Einangsmoen,280.0
 LIO-ÅMOT,LIO_66,AAMOT,100.0
 S 132 HOLTANE-GJERSTAD,EXT_S_132_HOLTANE,T_66_HAUGHOLT_132,280.0
-TINNESGATA_Hydro_Rjukan_Naringspark_132_manual,TINNESGATA,Hydro_Rjukan_Næringspark,280.0
+TINNESGATA_Saheim_132_manual,TINNESGATA,Såheim_132,280.0
 TINNESGATA_Hjartdola_132_manual,TINNESGATA,Hjartdøla,280.0
 Grenland_Tordal_132_parallel_manual,Grenland_132,Tørdal,280.0
 Tordal_Einangsmoen_132_parallel_manual,Tørdal,Einangsmoen,280.0
@@ -90,6 +90,8 @@ Knardalstrand_Roligheten_cable,Knardalstrand_132,Roligheten_132,280.0
 Roligheten_Heroya2a_cable,Roligheten_132,Herøya_2a_132,280.0
 Knardalstrand_Heroya1_cable,Knardalstrand_132,Herøya_1_132,280.0
 Brevik_24kV_cable,Brevik_24kV,Brevik,100.0
+Saheim_Hydro_Rjukan_line,Såheim_132,Hydro_Rjukan_Næringspark,280.0
+Froystul_Saheim_line,Frøystul_132,Såheim_132,280.0
 Gromstul_Rod_132_split,Gromstul_132,Rød_132,280.0
 Rod_Gromstul_132,Rød_132,Gromstul_132,280.0
 Gromstul_Tinnesgata_132,Gromstul_132,TINNESGATA,280.0
