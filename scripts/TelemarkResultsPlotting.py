@@ -18,8 +18,6 @@ import pandas as pd
 import matplotlib.pyplot as plt
 import matplotlib.dates as mdates
 
-from TelemarkBusPiePlot import plot_bus_pie_map_from_csv
-
 import math
 import struct
 import csv
