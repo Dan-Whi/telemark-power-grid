@@ -25,7 +25,7 @@ Rød - Meen 1 del 2,Rød_132,Hauen,280.0
 Aamot-Libru,AAMOT,Libru_transformatorstasjon,100.0
 Bolvik-Tørdal 1,Grenland_132,Tørdal,280.0
 Meen - Knardalstrand,Klyve,Hauen,280.0
-Hjartdøla - Rød,Hjartdøla,Gromstul_132,280.0
+Hjartdøla - Rød,Hjartdøla,Rød_132,280.0
 G4,Grenland_132,Voll,280.0
 Bolvik -Knardalstrand 1.,Grenland_132,Knardalstrand_132,280.0
 Gvarv - Kåsa bryteren del 2,Gvarv_66_kV_66,Vrangfoss_132_kV_66,100.0
@@ -38,7 +38,6 @@ Porsgrunn - Myrene 2,Myrene,Porsgrunn_132,280.0
 Porsgrunn - Myrene 1,Myrene,Porsgrunn_132,280.0
 Sørtveit - Lofstad,Sørtveit_132,EXT_Lofstad,280.0
 Kjørbekk - Moflata 1,Kjørbekk,Moflata,280.0
-Bolvik - Herum,Grenland_132,Voll,280.0
 Hauen - Kjørbekk 1,Kjørbekk,Hauen,280.0
 Gjerdemyra - Knardalstrand,Voll,T_66_HAUGHOLT_132,280.0
 Lunde - Vrangfoss del 1,Lunde_Telemark_66_kV,Vrangfoss_132_kV_66,100.0
@@ -46,14 +45,14 @@ Rød - Sørtveit,Rød_132,Sørtveit_132,280.0
 Klyve - Hauen,Klyve,Hauen,280.0
 Eika - Hogga,Lunde_Telemark_66_kV,Eika_66_kV,100.0
 Moflata - Skotfoss,Skotfoss,Moflata,280.0
-Knardalstrand - Rafnes,RØNNINGEN_TRANSFORMATORSTASJON,Voll,280.0
+Knardalstrand - Rafnes,Knardalstrand_132,RØNNINGEN_TRANSFORMATORSTASJON,280.0
 Svelgfoss - Rød,TINNESGATA,Rød_132,280.0
 Frogner - Meen,Frogner,Hauen,280.0
 Hovholt - Brevik 2,Hovholt_132,Brevik,280.0
 Brevik - Langesund,Brevik,Langesund,280.0
 Vrangfoss - Knardalstrand,Grenland_132,Vrangfoss_132_kV_132,280.0
 Hauen - Kjørbekk 2,Kjørbekk,Hauen,280.0
-Bolvik - Rafnes del 1,Grenland_132,Voll,280.0
+Bolvik - Rafnes del 1,Grenland_132,RØNNINGEN_TRANSFORMATORSTASJON,280.0
 Bolvik -Knardalstrand 2.,Grenland_132,Knardalstrand_132,280.0
 Århus - Skotfoss,Skotfoss,Århus,280.0
 Tørdal-Einangsmoen 1,Einangsmoen,Tørdal,280.0
@@ -94,8 +93,8 @@ Saheim_Hydro_Rjukan_line,Såheim_132,Hydro_Rjukan_Næringspark,280.0
 Froystul_Saheim_line,Frøystul_132,Såheim_132,280.0
 Maar_Rjukan_132_1,Mår_132,Rjukan_132,280.0
 Maar_Rjukan_132_2,Mår_132,Rjukan_132,280.0
-Gromstul_Rod_132_split,Gromstul_132,Rød_132,280.0
-Rod_Gromstul_132,Rød_132,Gromstul_132,280.0
+Rod_Gromstul_132_1,Rød_132,Gromstul_132,280.0
+Rod_Gromstul_132_2,Rød_132,Gromstul_132,280.0
 Gromstul_Tinnesgata_132,Gromstul_132,TINNESGATA,280.0
 Nordagutu_Tinnesgata_132,Nordagutu,TINNESGATA,280.0
 Tinnesgata_Skollenborg_132,TINNESGATA,EXT_Skollenborg,280.0

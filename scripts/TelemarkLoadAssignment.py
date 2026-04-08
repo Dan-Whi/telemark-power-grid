@@ -24,6 +24,7 @@ Date: 2026
 import pypsa
 import pandas as pd
 import numpy as np
+import math
 import os
 import warnings
 from pathlib import Path
@@ -563,5 +564,51 @@ def main():
     return network, df, loads, timestamps
 
 
+def export_interactive_maps(network):
+    """Export interactive pydeck maps (overview + detail) as HTML files."""
+    try:
+        import pydeck  # noqa: F401
+    except ImportError:
+        print("  pydeck not installed — skipping interactive maps")
+        return
+
+    # Convert UTM33 bus coordinates to WGS84 lat/lon for pydeck
+    for bus in network.buses.index:
+        x, y = network.buses.loc[bus, 'x'], network.buses.loc[bus, 'y']
+        if x != 0 and y != 0:
+            a = 6378137.0; f = 1/298.257223563; k0 = 0.9996
+            e = math.sqrt(2*f - f*f)
+            e1 = (1 - math.sqrt(1 - e*e)) / (1 + math.sqrt(1 - e*e))
+            M = y / k0
+            mu = M / (a * (1 - e*e/4 - 3*e**4/64 - 5*e**6/256))
+            phi1 = (mu + (3*e1/2 - 27*e1**3/32)*math.sin(2*mu)
+                    + (21*e1**2/16 - 55*e1**4/32)*math.sin(4*mu)
+                    + (151*e1**3/96)*math.sin(6*mu))
+            N1 = a / math.sqrt(1 - e*e*math.sin(phi1)**2)
+            T1 = math.tan(phi1)**2
+            C1 = (e*e/(1-e*e)) * math.cos(phi1)**2
+            R1 = a*(1-e*e) / (1 - e*e*math.sin(phi1)**2)**1.5
+            D = (x - 500000) / (N1*k0)
+            lat = phi1 - (N1*math.tan(phi1)/R1)*(D*D/2
+                    - (5+3*T1+10*C1-4*C1*C1-9*(e*e/(1-e*e)))*D**4/24)
+            lon = (D - (1+2*T1+C1)*D**3/6
+                    + (5-2*C1+28*T1-3*C1*C1+8*(e*e/(1-e*e))+24*T1*T1)*D**5/120
+                  ) / math.cos(phi1)
+            network.buses.loc[bus, 'x'] = math.degrees(lon) + 15
+            network.buses.loc[bus, 'y'] = math.degrees(lat)
+
+    out_dir = Path.home() / "Documents" / "MasterThesis" / "Telemark_Model"
+    print("\n--- Exporting interactive maps ---")
+
+    m_overview = network.explore(bus_size=0.6, line_width=0.4, link_width=0.4)
+    m_overview.to_html(str(out_dir / "telemark_interactive_overview.html"))
+    print("  Saved: telemark_interactive_overview.html")
+
+    m_detail = network.explore(bus_size=0.2, line_width=0.075, link_width=0.1)
+    m_detail.to_html(str(out_dir / "telemark_interactive_detail.html"))
+    print("  Saved: telemark_interactive_detail.html")
+
+
 if __name__ == "__main__":
     network, consumption_df, loads, timestamps = main()
+    export_interactive_maps(network)

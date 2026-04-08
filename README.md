@@ -19,9 +19,9 @@ This project models the transmission (420/300 kV) and regional (132/66 kV) power
 
 ## Model components
 
-- **77 buses** across 4 voltage levels (420, 300, 132, 66 kV)
-- **99 overhead lines and cables** totalling ~2,000 km
-- **13 transformer links** connecting voltage levels
+- **85 buses** across 4 voltage levels (420, 300, 132, 66 kV)
+- **108 overhead lines and cables** totalling ~2,000 km
+- **11 transformer links** connecting voltage levels
 - **120 hydro generators** (2,677 MW) with hourly availability profiles
 - **2 solar generators** (20 MW) with hourly irradiance profiles
 - **13 external grid connections** for power exchange
@@ -60,6 +60,8 @@ Telemark_Model/
 │   └── TelemarkBusPiePlot.py              # Network map with generation/demand pie charts
 ├── telemark_pypsa_export/                  # Exported network topology
 ├── telemark_loaded_network/                # Network with loads + profiles
+├── telemark_interactive_overview.html      # Interactive map (overview zoom)
+├── telemark_interactive_detail.html        # Interactive map (detail zoom)
 ├── scenarios/                              # Scenario network variants
 │   ├── 1_base/
 │   ├── 2_increased_demand/
@@ -75,7 +77,7 @@ Telemark_Model/
 Run scripts in sequence — each builds on the previous output:
 
 1. **TelemarkNetworkTopology.py** — Parses NVE shapefiles/CSVs, builds PyPSA network, creates geographic plots
-2. **TelemarkLoadAssignment.py** — Adds 2024 hourly municipal loads, applies hydro/solar availability profiles, assigns hourly NO2 spot prices to external grid
+2. **TelemarkLoadAssignment.py** — Adds 2024 hourly municipal loads, applies hydro/solar availability profiles, assigns hourly NO2 spot prices to external grid, exports interactive HTML maps
 3. **TelemarkScenarios.py** — Creates four scenario variants with scaled demand and nuclear generation (with 90% CF availability profile and planned outage)
 4. **TelemarkAnalysis.py** — Runs linear OPF (8,784 hours per scenario), produces comparison tables and CSVs
 5. **TelemarkResultsPlotting.py** — Generates dispatch, line loading, and import/export plots from results CSVs
@@ -97,15 +99,21 @@ Run scripts in sequence — each builds on the previous output:
 - **Industry in Bamble** → Split 50/50 between RØNNINGEN and Brevik
 - **Households and business** → Distributed evenly across buses in each kommune
 - **Datacenter at Gromstul** → 840 MW nameplate at 80% utilisation (672 MW)
-- Manual underground cable connections: Opdalen–Sørtveit, Herøy–Herøya 3 (300 kV), Herøy–Herøya 1, Knardalstrand–Herøya 1, Knardalstrand–Roligheten, Roligheten–Herøya 2a, Brevik–Brevik_24kV, Moflata–Århus
+- Manual underground cable connections: Opdalen–Sørtveit, Herøy–Herøya 3 (300 kV), Herøy–Herøya 1 (132 kV), Knardalstrand–Herøya 1, Knardalstrand–Roligheten, Roligheten–Herøya 2a, Brevik–Brevik_24kV, Moflata–Århus
+- Herøy is a cable transition substation (no loads) — overhead lines from Porsgrunn transition to underground cables to Herøya 1 (132 kV) and Herøya 3 (300 kV)
+- Mår switching station (132 kV) added near Rjukan — all local hydro generators connect here
+- Såheim transformer station separated from Hydro Rjukan Næringspark (1 km apart)
+- Frøystul transformer station (132 kV) added, connected to Såheim (15 km)
+- Eika–Lio 66 kV corridor split into 5 segments via Kolltveit, Kviteseid, Osen, Åmdal
+- Voll/Bolvik area line corrections: Bolvik–Rafnes rerouted to Rønningen, Knardalstrand–Rafnes rerouted to Knardalstrand–Rønningen
 
 ## Requirements
 
 - Python 3.9+
-- PyPSA, pandas, numpy, matplotlib
+- PyPSA, pandas, numpy, matplotlib, pydeck (for interactive maps)
 
 ```bash
-mamba install pypsa pandas numpy matplotlib
+mamba install pypsa pandas numpy matplotlib pydeck
 ```
 
 ## Author

@@ -1567,6 +1567,29 @@ def build_network(buses_df, transmission_lines, regional_lines,
             print(f"  Rerouted {line_name}: Brevik_24kV → Brevik (132 kV)")
 
     # ------------------------------------------------------------------
+    # Voll / Bolvik / Grenland 132 kV line corrections
+    # ------------------------------------------------------------------
+    # Voll should only have: 2× G4 lines to Grenland_132 + 1 line to Haugholt
+    # ------------------------------------------------------------------
+    print("\n  Correcting Voll/Bolvik area lines...")
+
+    # Remove Bolvik - Herum (dead-end spur, no visible connection at Herum)
+    if 'Bolvik - Herum' in network.lines.index:
+        network.remove("Line", "Bolvik - Herum")
+        print("    Removed line: Bolvik - Herum (dead-end spur)")
+
+    # Bolvik - Rafnes del 1: Grenland_132 → Voll → should be Grenland_132 → Rønningen
+    if 'Bolvik - Rafnes del 1' in network.lines.index:
+        network.lines.loc['Bolvik - Rafnes del 1', 'bus1'] = 'RØNNINGEN_TRANSFORMATORSTASJON'
+        print("    Rerouted Bolvik - Rafnes del 1: Voll → RØNNINGEN_TRANSFORMATORSTASJON")
+
+    # Knardalstrand - Rafnes: RØNNINGEN → Voll → should be Knardalstrand_132 → Rønningen
+    if 'Knardalstrand - Rafnes' in network.lines.index:
+        network.lines.loc['Knardalstrand - Rafnes', 'bus0'] = 'Knardalstrand_132'
+        network.lines.loc['Knardalstrand - Rafnes', 'bus1'] = 'RØNNINGEN_TRANSFORMATORSTASJON'
+        print("    Rerouted Knardalstrand - Rafnes: Knardalstrand_132 → RØNNINGEN_TRANSFORMATORSTASJON")
+
+    # ------------------------------------------------------------------
     # Såheim / Frøystul / Hydro Rjukan Næringspark area
     # ------------------------------------------------------------------
     # Hydro_Rjukan_Næringspark (from NVE) is actually Såheim transformer
@@ -1702,43 +1725,31 @@ def build_network(buses_df, transmission_lines, regional_lines,
                      v_nom=132)
         print("    Added bus: Gromstul_132")
 
-    # Split Hjartdøla-Rød (23.6 km) into Hjartdøla→Gromstul (~21 km) + Gromstul→Rød (~3 km)
-    if 'Hjartdøla - Rød' in network.lines.index:
-        ref = network.lines.loc['Hjartdøla - Rød']
-        total_len = ref['length']
-        gromstul_len = 3.0
-        hjartdal_len = total_len - gromstul_len
+    # Hjartdøla - Rød line stays direct (not split through Gromstul).
+    # Gromstul taps off via two short tee-off lines to Rød.
+    # The NVE line "Hjartdøla - Rød" keeps its original endpoints.
 
-        # Reroute existing line to Hjartdøla → Gromstul
-        network.lines.loc['Hjartdøla - Rød', 'bus1'] = 'Gromstul_132'
-        r_per_km = LINE_PARAMS[132]['r_per_km']
-        x_per_km = LINE_PARAMS[132]['x_per_km']
-        network.lines.loc['Hjartdøla - Rød', 'r'] = r_per_km * hjartdal_len
-        network.lines.loc['Hjartdøla - Rød', 'x'] = x_per_km * hjartdal_len
-        network.lines.loc['Hjartdøla - Rød', 'length'] = hjartdal_len
-        print(f"    Rerouted Hjartdøla - Rød → Gromstul_132 ({hjartdal_len:.1f} km)")
+    # Two tee-off lines from Rød to Gromstul (~1 km each)
+    r132 = LINE_PARAMS[132]['r_per_km']
+    x132 = LINE_PARAMS[132]['x_per_km']
+    for i in [1, 2]:
+        name = f"Rod_Gromstul_132_{i}"
+        if name not in network.lines.index:
+            network.add("Line", name,
+                         bus0="Rød_132", bus1="Gromstul_132",
+                         r=r132 * 1.0, x=x132 * 1.0,
+                         s_nom=280, length=1.0)
+    print("    Added 2 × 132 kV lines: Rød - Gromstul (1 km, tee-off)")
 
-        # Add Gromstul → Rød (from line split)
-        if 'Gromstul_Rod_132_split' not in network.lines.index:
-            network.add("Line", "Gromstul_Rod_132_split",
-                         bus0="Gromstul_132", bus1="Rød_132",
-                         r=r_per_km * gromstul_len, x=x_per_km * gromstul_len,
-                         s_nom=280, length=gromstul_len)
-            print(f"    Added 132 kV line: Gromstul - Rød ({gromstul_len} km, from split)")
-
-    # Direct Rød → Gromstul connection (~1 km)
-    if 'Rod_Gromstul_132' not in network.lines.index:
-        network.add("Line", "Rod_Gromstul_132",
-                     bus0="Rød_132", bus1="Gromstul_132",
-                     r=r_per_km * 1.0, x=x_per_km * 1.0,
-                     s_nom=280, length=1.0)
-        print("    Added 132 kV line: Rød - Gromstul (1 km, direct)")
+    # Remove old single tee-off line if it exists
+    if 'Rod_Gromstul_132' in network.lines.index:
+        network.remove("Line", "Rod_Gromstul_132")
 
     # Gromstul → Tinnesgata/Svelgfoss (~53.5 km)
     if 'Gromstul_Tinnesgata_132' not in network.lines.index:
         network.add("Line", "Gromstul_Tinnesgata_132",
                      bus0="Gromstul_132", bus1="TINNESGATA",
-                     r=r_per_km * 53.5, x=x_per_km * 53.5,
+                     r=r132 * 53.5, x=x132 * 53.5,
                      s_nom=280, length=53.5)
         print("    Added 132 kV line: Gromstul - Tinnesgata (53.5 km)")
 
