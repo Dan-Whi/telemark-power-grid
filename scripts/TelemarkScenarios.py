@@ -56,7 +56,7 @@ SMR_DATACENTER_BUS = 'Gromstul_132'    # Co-located with datacenter
 
 # - Large conventional nuclear
 LARGE_NUCLEAR_MW = 1000.0
-LARGE_NUCLEAR_BUS = 'Grenland_420'     # Highest capacity station in Grenland
+LARGE_NUCLEAR_BUS = 'Rød_420'          # Connected to 420 kV transmission hub
 
 # - Nuclear availability / planned outage
 # Plants run at 100% except for one annual refueling/maintenance outage

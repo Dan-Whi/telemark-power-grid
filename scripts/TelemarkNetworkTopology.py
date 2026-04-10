@@ -1341,7 +1341,7 @@ def build_network(buses_df, transmission_lines, regional_lines,
     # Add 300 kV external line: Rød - Tveiten
     if 'EXT_Tveiten' not in network.buses.index:
         # Place right next to EXT_Rød with small south offset for separation
-        network.add("Bus", "EXT_Tveiten", x=253922, y=6588130,
+        network.add("Bus", "EXT_Tveiten", x=237328, y=6585892,
                      v_nom=300)
         print("    Added bus: EXT_Tveiten")
     if 'Rod_Tveiten_300' not in network.lines.index:
@@ -1353,6 +1353,11 @@ def build_network(buses_df, transmission_lines, regional_lines,
                      r=r_per_km * length_km, x=x_per_km * length_km,
                      s_nom=1000, length=length_km)
         print("    Added 300 kV line: Rød - Tveiten (external)")
+
+    # Override EXT_Rød coordinates to Hasle location
+    if 'EXT_Rød' in network.buses.index:
+        network.buses.loc['EXT_Rød', 'x'] = 237298
+        network.buses.loc['EXT_Rød', 'y'] = 6585547
 
     print("  Sørtveit corrected: 132 kV only, Hasle→Rød 420 kV, Tveiten→Rød 300 kV")
 
@@ -1767,12 +1772,12 @@ def build_network(buses_df, transmission_lines, regional_lines,
     # Skollenborg external 132 kV connection via Grønvollfoss to Tinnesgata
     # NVE: Grønvollfoss-Svelgfoss ~11.9 km + Grønvollfoss-Skollenborg ~29.8 km
     if 'EXT_Skollenborg' not in network.buses.index:
-        network.add("Bus", "EXT_Skollenborg", x=220000, y=6640000, v_nom=132)
+        network.add("Bus", "EXT_Skollenborg", x=199400, y=6621035, v_nom=132)
         print("  Added bus: EXT_Skollenborg")
     else:
         # Override NVE coordinates to place outside Telemark boundary
-        network.buses.loc['EXT_Skollenborg', 'x'] = 220000
-        network.buses.loc['EXT_Skollenborg', 'y'] = 6640000
+        network.buses.loc['EXT_Skollenborg', 'x'] = 199400
+        network.buses.loc['EXT_Skollenborg', 'y'] = 6621035
     if 'Tinnesgata_Skollenborg_132' not in network.lines.index:
         r_per_km = LINE_PARAMS[132]['r_per_km']
         x_per_km = LINE_PARAMS[132]['x_per_km']

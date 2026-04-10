@@ -176,7 +176,11 @@ def get_bus_coords(network, buses_df):
 
     # Override manually repositioned EXT buses
     if 'EXT_Skollenborg' in bus_latlon:
-        bus_latlon['EXT_Skollenborg'] = utm33_to_latlon(198000, 6617388)
+        bus_latlon['EXT_Skollenborg'] = (59.61877, 9.66816)
+    if 'EXT_Rød' in bus_latlon:
+        bus_latlon['EXT_Rød'] = (59.32671, 10.38127)
+    if 'EXT_Tveiten' in bus_latlon:
+        bus_latlon['EXT_Tveiten'] = (59.32982, 10.38137)
 
     return bus_latlon
 
