@@ -564,6 +564,80 @@ def main():
     return network, df, loads, timestamps
 
 
+def load_fylke_boundary():
+    """Load Telemark fylke boundary from shapefile, convert to WGS84."""
+    import struct as st_mod
+    import csv as csv_mod
+
+    fylke_csv_path = DATA_DIR / "Fylkesgrense_N1000.csv"
+    fylke_shp_path = DATA_DIR / "Fylkesgrense_N1000.shp"
+
+    # Read CSV to find Telemark row index
+    csv_rows = []
+    with open(fylke_csv_path, 'r', encoding='utf-8-sig') as f:
+        for row in csv_mod.DictReader(f):
+            csv_rows.append({'name': row.get('fylke', '').strip(),
+                             'fylke_nr': row.get('fyNr', '').strip()})
+
+    # Read shapefile
+    records = []
+    with open(fylke_shp_path, 'rb') as f:
+        file_code = st_mod.unpack('>i', f.read(4))[0]
+        f.seek(24)
+        file_length = st_mod.unpack('>i', f.read(4))[0] * 2
+        f.seek(32)
+        st_mod.unpack('<i', f.read(4))  # shape_type
+        f.seek(100)
+        while f.tell() < file_length:
+            st_mod.unpack('>i', f.read(4))  # rec_num
+            content_len = st_mod.unpack('>i', f.read(4))[0] * 2
+            start_pos = f.tell()
+            shape_t = st_mod.unpack('<i', f.read(4))[0]
+            if shape_t in (3, 5):
+                st_mod.unpack('<4d', f.read(32))  # bbox
+                num_parts = st_mod.unpack('<i', f.read(4))[0]
+                num_points = st_mod.unpack('<i', f.read(4))[0]
+                st_mod.unpack(f'<{num_parts}i', f.read(4 * num_parts))
+                points = []
+                for _ in range(num_points):
+                    x, y = st_mod.unpack('<2d', f.read(16))
+                    points.append((x, y))
+                records.append(points)
+            else:
+                records.append(None)
+            f.seek(start_pos + content_len)
+
+    # Convert UTM33 to WGS84
+    def utm33_to_ll(x, y):
+        a = 6378137.0; fl = 1/298.257223563; k0 = 0.9996
+        e = math.sqrt(2*fl - fl*fl)
+        e1 = (1 - math.sqrt(1 - e*e)) / (1 + math.sqrt(1 - e*e))
+        M = y / k0
+        mu = M / (a * (1 - e*e/4 - 3*e**4/64 - 5*e**6/256))
+        p1 = (mu + (3*e1/2 - 27*e1**3/32)*math.sin(2*mu)
+              + (21*e1**2/16 - 55*e1**4/32)*math.sin(4*mu)
+              + (151*e1**3/96)*math.sin(6*mu))
+        N1 = a / math.sqrt(1 - e*e*math.sin(p1)**2)
+        T1 = math.tan(p1)**2
+        C1 = (e*e/(1-e*e)) * math.cos(p1)**2
+        R1 = a*(1-e*e) / (1 - e*e*math.sin(p1)**2)**1.5
+        D = (x - 500000) / (N1*k0)
+        lat = p1 - (N1*math.tan(p1)/R1)*(D*D/2
+                - (5+3*T1+10*C1-4*C1*C1-9*(e*e/(1-e*e)))*D**4/24)
+        lon = (D - (1+2*T1+C1)*D**3/6
+                + (5-2*C1+28*T1-3*C1*C1+8*(e*e/(1-e*e))+24*T1*T1)*D**5/120
+              ) / math.cos(p1)
+        return [math.degrees(lon) + 15, math.degrees(lat)]
+
+    polygons = []
+    for i, attrs in enumerate(csv_rows):
+        if attrs['fylke_nr'] == '40' and i < len(records) and records[i] is not None:
+            coords = [utm33_to_ll(p[0], p[1]) for p in records[i]]
+            polygons.append({'name': 'Telemark', 'polygon': coords})
+
+    return polygons
+
+
 def export_interactive_maps(network):
     """Export interactive pydeck maps (overview + detail) as HTML files."""
     try:
@@ -600,13 +674,61 @@ def export_interactive_maps(network):
     out_dir = Path.home() / "Documents" / "MasterThesis" / "Telemark_Model"
     print("\n--- Exporting interactive maps ---")
 
-    m_overview = network.explore(bus_size=0.6, line_width=0.4, link_width=0.4)
-    m_overview.to_html(str(out_dir / "telemark_interactive_overview.html"))
-    print("  Saved: telemark_interactive_overview.html")
+    # Color lines by voltage level (matching topology plot colors)
+    voltage_colors = {1500: '#D32F2F', 1000: '#E65100', 300: '#7B1FA2',
+                      280: '#1565C0', 100: '#2E7D32'}
+    line_colors = network.lines['s_nom'].map(
+        lambda s: voltage_colors.get(int(s), '#1565C0'))
+    line_widths_overview = network.lines['s_nom'].map(
+        lambda s: {1500: 2.5, 1000: 2.0, 300: 1.5, 280: 1.2, 100: 0.8}.get(int(s), 1.0))
+    line_widths_detail = line_widths_overview * 0.15
 
-    m_detail = network.explore(bus_size=0.2, line_width=0.075, link_width=0.1)
-    m_detail.to_html(str(out_dir / "telemark_interactive_detail.html"))
-    print("  Saved: telemark_interactive_detail.html")
+    # HTML legend overlay for voltage levels
+    legend_html = """
+    <div style="position: fixed; bottom: 30px; left: 30px; z-index: 9999;
+                background: white; padding: 12px 16px; border-radius: 6px;
+                box-shadow: 0 2px 6px rgba(0,0,0,0.3); font-family: Arial, sans-serif;
+                font-size: 13px; line-height: 1.8;">
+        <b style="font-size: 14px;">Voltage Level</b><br>
+        <span style="color: #D32F2F;">&#9644;&#9644;</span> 420 kV<br>
+        <span style="color: #E65100;">&#9644;&#9644;</span> 300 kV<br>
+        <span style="color: #1565C0;">&#9644;&#9644;</span> 132 kV<br>
+        <span style="color: #2E7D32;">&#9644;&#9644;</span> 66 kV
+    </div>
+    """
+
+    # Load fylke boundary for overlay
+    fylke_polys = load_fylke_boundary()
+    kommune_layer = pydeck.Layer(
+        "PolygonLayer",
+        data=fylke_polys,
+        get_polygon="polygon",
+        get_fill_color=[0, 0, 0, 0],
+        get_line_color=[160, 160, 160, 180],
+        get_line_width=80,
+        line_width_min_pixels=1,
+        pickable=True,
+        stroked=True,
+        filled=False,
+    )
+
+    for label, bus_sz, line_w, link_w, fname in [
+        ("overview", 0.6, line_widths_overview, 0.4, "telemark_interactive_overview.html"),
+        ("detail", 0.2, line_widths_detail, 0.1, "telemark_interactive_detail.html"),
+    ]:
+        d = network.explore(bus_size=bus_sz, line_color=line_colors,
+                            line_width=line_w, link_width=link_w)
+        # Insert kommune boundaries as bottom layer
+        d.layers.insert(0, kommune_layer)
+        html_path = str(out_dir / fname)
+        d.to_html(html_path)
+        # Inject legend into HTML
+        with open(html_path, 'r') as f:
+            html = f.read()
+        html = html.replace('</body>', legend_html + '</body>')
+        with open(html_path, 'w') as f:
+            f.write(html)
+        print(f"  Saved: {fname}")
 
 
 if __name__ == "__main__":

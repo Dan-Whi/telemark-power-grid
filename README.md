@@ -6,6 +6,8 @@ A PyPSA-based power system model of the Telemark region in Norway, investigating
 
 This project models the transmission (420/300 kV) and regional (132/66 kV) power grid in Telemark county using [PyPSA](https://pypsa.org/). The model runs hourly optimal power flow (8,784 hours) across four scenarios to evaluate how nuclear energy could support growing electricity demand in the Grenland area.
 
+[View interactive map (download and open in browser)](telemark_interactive_detail.html)
+
 ![Telemark power grid network topology](scripts/telemark_grid_map.png)
 
 ### Key results
