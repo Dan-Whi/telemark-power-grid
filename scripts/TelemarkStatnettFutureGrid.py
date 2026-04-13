@@ -251,6 +251,17 @@ def upgrade_statnett_future_grid(network):
     remove_bus(network, 'EXT_Førre')
     remove_bus(network, 'EXT_Flesaker')
 
+    # --- 7. Tokke 300/420 transformer ---
+    # Without this the Tokke/Eidsborg/Vinje/Songa 300 kV chain becomes an
+    # isolated island and ~4 TWh of hydro gets stranded.
+    print("\n-- Add Tokke 420/300 transformer --")
+    network.add(
+        "Link", "TR_Tokke_420_300",
+        bus0="Tokke_420", bus1="Tokke",
+        p_nom=1000.0, p_min_pu=-1.0, efficiency=1.0,
+    )
+    print("  Added link TR_Tokke_420_300 (1000 MVA)")
+
 
 def upgrade_grenland_420kv_corridor(network):
     """
@@ -344,6 +355,11 @@ def main():
 
     upgrade_statnett_future_grid(network)
     upgrade_grenland_420kv_corridor(network)
+
+    # Clean up dead 300 kV stubs left by reroutes/upgrades
+    print("\n-- Remove dead 300 kV stubs --")
+    for stub in ('Rød_300', 'Hovholt_300', 'Bamble_300'):
+        remove_bus(network, stub)
 
     print(f"\n  Buses: {len(network.buses)}, Lines: {len(network.lines)}, "
           f"Links: {len(network.links)}, Generators: {len(network.generators)}")

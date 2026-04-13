@@ -25,12 +25,16 @@ This project models the transmission (420/300 kV) and regional (132/66 kV) power
 
 ![Telemark future grid network topology](scripts/telemark_grid_map_future.png)
 
-| Scenario | Demand (GWh) | Hydro (GWh) | Nuclear (GWh) | Net Import (GWh) | Import share |
-|----------|-------------|-------------|---------------|-------------------|-------------|
-| Base case | 5,479 | 10,310 | 0 | -4,850 (export) | 6.4% |
-| Increased demand | 17,820 | 10,310 | 0 | +7,491 | 42.0% |
-| Co-located SMRs | 17,820 | 10,310 | 4,507 | +2,985 | 17.4% |
-| Large nuclear | 17,820 | 10,310 | 7,511 | -20 (export) | 10.1% |
+Energy balances on the future grid are **identical** to the current grid — transmission capacity is not the binding constraint on total dispatch in either case, so hydro output, nuclear output, imports and exports match across all four scenarios. The effect of the 420 kV upgrades shows up instead as congestion relief: roughly 15–20 fewer lines sit above 80% loading in every scenario.
+
+| Scenario | Lines stressed (>80%) — current | Lines stressed (>80%) — future |
+|----------|-------------------------------:|-------------------------------:|
+| Base case | 54 | 37 |
+| Increased demand | 56 | 36 |
+| Co-located SMRs | 56 | 41 |
+| Large nuclear | 56 | 36 |
+
+**Note on model scope:** the external grid is represented as uniform NO2 price-taking boundary generators, so the optimisation captures only Telemark's local balance. It does not model Telemark's role as a transit corridor for hydro flowing from western Norway through the 420 kV spine toward Oslo-area load and the HVDC interconnectors (NSL, NordLink, Skagerrak). Statnett's planned 420 kV upgrades are driven largely by this transit need, so the congestion relief reported above is a lower bound on the transmission value of the upgrades.
 
 ## Model components
 
