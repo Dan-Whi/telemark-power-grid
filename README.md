@@ -19,6 +19,19 @@ This project models the transmission (420/300 kV) and regional (132/66 kV) power
 | Co-located SMRs | 17,820 | 14,278 | 4,507 | -983 (export) | 9.0% |
 | Large nuclear | 17,820 | 14,278 | 7,511 | -3,988 (export) | 7.8% |
 
+### Future grid (Statnett 420 kV upgrades)
+
+[View interactive future grid map (download and open in browser)](telemark_interactive_detail_future.html)
+
+![Telemark future grid network topology](scripts/telemark_grid_map_future.png)
+
+| Scenario | Demand (GWh) | Hydro (GWh) | Nuclear (GWh) | Net Import (GWh) | Import share |
+|----------|-------------|-------------|---------------|-------------------|-------------|
+| Base case | 5,479 | 10,310 | 0 | -4,850 (export) | 6.4% |
+| Increased demand | 17,820 | 10,310 | 0 | +7,491 | 42.0% |
+| Co-located SMRs | 17,820 | 10,310 | 4,507 | +2,985 | 17.4% |
+| Large nuclear | 17,820 | 10,310 | 7,511 | -20 (export) | 10.1% |
+
 ## Model components
 
 - **85 buses** across 4 voltage levels (420, 300, 132, 66 kV)
@@ -56,34 +69,59 @@ Telemark_Model/
 ├── scripts/
 │   ├── TelemarkNetworkTopology.py          # Phase 1: Build network topology
 │   ├── TelemarkLoadAssignment.py           # Phase 2: Assign loads + availability profiles
-│   ├── TelemarkScenarios.py               # Phase 3: Define demand/generation scenarios
-│   ├── TelemarkAnalysis.py                # Phase 4: Run OPF + produce results
-│   ├── TelemarkResultsPlotting.py         # Dispatch, import/export, and line loading plots
-│   └── TelemarkBusPiePlot.py              # Network map with generation/demand pie charts
+│   ├── TelemarkStatnettFutureGrid.py       # Phase 2b: Apply Statnett future 420 kV upgrades
+│   ├── TelemarkScenarios.py                # Phase 3: Define demand/generation scenarios
+│   ├── TelemarkAnalysis.py                 # Phase 4: Run OPF + produce results
+│   ├── TelemarkTopologyPlotting.py         # Static topology plots (current + future)
+│   ├── TelemarkResultsPlotting.py          # Dispatch, import/export, and line loading plots
+│   └── TelemarkBusPiePlot.py               # Network map with generation/demand pie charts
 ├── telemark_pypsa_export/                  # Exported network topology
-├── telemark_loaded_network/                # Network with loads + profiles
+├── telemark_loaded_network/                # Current grid with loads + profiles
+├── telemark_loaded_network_future/         # Future (Statnett) grid with loads + profiles
 ├── telemark_interactive_overview.html      # Interactive map (overview zoom)
 ├── telemark_interactive_detail.html        # Interactive map (detail zoom)
 ├── scenarios/                              # Scenario network variants
-│   ├── 1_base/
+│   ├── 1_base/                             #   Current grid scenarios
 │   ├── 2_increased_demand/
 │   ├── 3_colocated_smr/
-│   └── 4_large_nuclear/
-└── results/                                # Analysis outputs
+│   ├── 4_large_nuclear/
+│   └── future/                             #   Future grid scenarios
+│       ├── 1_base/
+│       ├── 2_increased_demand/
+│       ├── 3_colocated_smr/
+│       └── 4_large_nuclear/
+└── results/                                # Current-grid analysis outputs
     ├── plots/                              # Dispatch, line loading, import/export plots
-    └── tables/                             # Scenario comparison CSV
+    ├── tables/                             # Scenario comparison CSV
+    └── futureGrid/                         # Future-grid analysis outputs (same layout)
 ```
 
 ## Workflow
 
-Run scripts in sequence — each builds on the previous output:
+Scripts run in sequence — each builds on the previous output. The pipeline supports both the **current grid** and the **Statnett future grid** (planned 420 kV upgrades). Output paths are separated so the two never overwrite each other.
 
-1. **TelemarkNetworkTopology.py** — Parses NVE shapefiles/CSVs, builds PyPSA network, creates geographic plots
-2. **TelemarkLoadAssignment.py** — Adds 2024 hourly municipal loads, applies hydro/solar availability profiles, assigns hourly NO2 spot prices to external grid, exports interactive HTML maps
-3. **TelemarkScenarios.py** — Creates four scenario variants with scaled demand and nuclear generation (with 90% CF availability profile and planned outage)
-4. **TelemarkAnalysis.py** — Runs linear OPF (8,784 hours per scenario), produces comparison tables and CSVs
-5. **TelemarkResultsPlotting.py** — Generates dispatch, line loading, and import/export plots from results CSVs
-6. **TelemarkBusPiePlot.py** — Generates network map overlays with generation/demand pie charts per bus
+### Phase 1 — Build the base network (run once)
+
+1. **TelemarkNetworkTopology.py** — Parses NVE shapefiles/CSVs, builds the PyPSA network → `telemark_pypsa_export/`
+2. **TelemarkLoadAssignment.py** — Adds 2024 hourly municipal loads + hydro/solar availability profiles + NO2 spot prices, exports interactive HTML maps → `telemark_loaded_network/`
+
+### Phase 2a — Current grid pipeline
+
+3. **TelemarkScenarios.py** — Prompts for grid, pick **c** (current) → `scenarios/{1_base,…}/`
+4. **TelemarkAnalysis.py** — Prompts for grid, pick **c** → `results/` (CSVs + summary tables)
+5. **TelemarkResultsPlotting.py** — Generates dispatch / line loading / congestion plots from `results/`
+6. **TelemarkBusPiePlot.py** — Generates network maps with generation/demand pie charts per bus
+
+### Phase 2b — Statnett future grid pipeline
+
+3. **TelemarkStatnettFutureGrid.py** — Applies Statnett's planned 420 kV upgrades to the loaded network → `telemark_loaded_network_future/`
+4. **TelemarkScenarios.py** — Pick **f** (future) → `scenarios/future/{1_base,…}/`
+5. **TelemarkAnalysis.py** — Pick **f** → `results/futureGrid/` (completely separate from current-grid results)
+6. Plotting scripts can then be pointed at `results/futureGrid/` for the future-grid results.
+
+### Topology plots
+
+**TelemarkTopologyPlotting.py** plots the current grid (`telemark_grid_map.png` + zoom maps) and, if `telemark_loaded_network_future/` exists, also plots the future grid as `telemark_grid_map_future.png`.
 
 ## Data sources
 

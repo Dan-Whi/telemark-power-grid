@@ -36,6 +36,19 @@ warnings.filterwarnings('ignore')
 
 BASE_DIR = Path.home() / "Documents" / "MasterThesis" / "Telemark_Model"
 LOADED_NETWORK_DIR = BASE_DIR / "telemark_loaded_network"
+SCENARIOS_SUBDIR = BASE_DIR / "scenarios"
+
+
+def prompt_grid_choice():
+    """Ask the user whether to run on the current or future grid."""
+    while True:
+        ans = input("\nSelect grid  [c]urrent / [f]uture (default c): "
+                    ).strip().lower()
+        if ans in ('', 'c', 'current'):
+            return 'current'
+        if ans in ('f', 'future'):
+            return 'future'
+        print("  Please enter 'c' or 'f'.")
 
 # - Demand scaling
 # Increase = (future - current) / current
@@ -305,9 +318,9 @@ def compare_scenarios(scenarios):
 # EXPORT SCENARIOS
 # --------------------------------------------------------------------------
 
-def export_scenario(network, name, base_dir=BASE_DIR):
+def export_scenario(network, name):
     """Export a scenario network to its own folder."""
-    output_dir = base_dir / "scenarios" / name
+    output_dir = SCENARIOS_SUBDIR / name
     os.makedirs(output_dir, exist_ok=True)
     network.export_to_csv_folder(str(output_dir))
     print(f"  Exported '{name}' to {output_dir}/")
@@ -318,9 +331,21 @@ def export_scenario(network, name, base_dir=BASE_DIR):
 # --------------------------------------------------------------------------
 
 def main():
+    global LOADED_NETWORK_DIR, SCENARIOS_SUBDIR
+
     print("=" * 60)
     print("TELEMARK POWER GRID - SCENARIO DEFINITIONS")
     print("=" * 60)
+
+    grid = prompt_grid_choice()
+    if grid == 'future':
+        LOADED_NETWORK_DIR = BASE_DIR / "telemark_loaded_network_future"
+        SCENARIOS_SUBDIR = BASE_DIR / "scenarios" / "future"
+        print(f"  -> Using FUTURE grid  ({LOADED_NETWORK_DIR.name})")
+    else:
+        LOADED_NETWORK_DIR = BASE_DIR / "telemark_loaded_network"
+        SCENARIOS_SUBDIR = BASE_DIR / "scenarios"
+        print(f"  -> Using CURRENT grid  ({LOADED_NETWORK_DIR.name})")
 
     # Load base network
     base_network = load_base_network()

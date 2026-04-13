@@ -1142,6 +1142,366 @@ def plot_grenland_supply_extremes(grenland_results_dict, extreme_hours, output_d
     print("  Saved: grenland_supply_extreme_days.png")
     plt.show()
 
+# --------------------------------------------------------------------------
+# CONGESTION HEATMAP
+# --------------------------------------------------------------------------
+
+def plot_congestion_heatmap(scenario_name, output_path=None, figsize=(14, 16)):
+    """
+    Plot network map with lines colored by congestion frequency.
+    Shows what fraction of the year each line exceeds 70% and 90% loading.
+    """
+    import matplotlib.lines as mlines
+
+    buses_df, lines_df, links_df, bus_latlon = load_network_static()
+    kommune_polys = load_kommune_polys()
+    label = SCENARIO_LABELS.get(scenario_name, scenario_name)
+
+    # Load full-year line flows
+    flows_path = RESULTS_DIR / f'lines-p0_{scenario_name}.csv'
+    if not flows_path.exists():
+        print(f"  WARNING: {flows_path.name} not found")
+        return
+    flows = pd.read_csv(flows_path, index_col=0)
+    n_hours = len(flows)
+    print(f"\n  Congestion heatmap: {label} — {n_hours} hours")
+
+    # Compute congestion frequency per line
+    line_data = {}
+    for _, row in lines_df.iterrows():
+        line_name = row['line']
+        s_nom = row['s_nom']
+        bus0, bus1 = row['bus0'], row['bus1']
+        v = VOLTAGE_MAP.get(int(s_nom), 132)
+
+        if line_name in flows.columns and s_nom > 0:
+            loading = flows[line_name].abs() / s_nom
+            pct_above_90 = (loading >= 0.9).sum() / n_hours
+            pct_above_70 = (loading >= 0.7).sum() / n_hours
+            max_loading = loading.max()
+            mean_loading = loading.mean()
+        else:
+            pct_above_90 = 0
+            pct_above_70 = 0
+            max_loading = 0
+            mean_loading = 0
+
+        line_data[line_name] = {
+            'bus0': bus0, 'bus1': bus1, 's_nom': s_nom, 'voltage': v,
+            'pct_above_90': pct_above_90, 'pct_above_70': pct_above_70,
+            'max_loading': max_loading, 'mean_loading': mean_loading,
+        }
+
+    # Print summary of congested lines
+    congested = [(n, d) for n, d in line_data.items() if d['pct_above_70'] > 0.01]
+    congested.sort(key=lambda x: x[1]['pct_above_90'], reverse=True)
+    if congested:
+        print(f"    Lines exceeding 70% loading:")
+        for name, d in congested:
+            print(f"      {name:45s}  >90%: {d['pct_above_90']:5.1%}  "
+                  f">70%: {d['pct_above_70']:5.1%}  "
+                  f"max: {d['max_loading']:.1%}  mean: {d['mean_loading']:.1%}")
+
+    # --- Figure ---
+    fig, ax = plt.subplots(1, 1, figsize=figsize)
+    ax.set_facecolor('#F5F5F5')
+
+    mean_lat = np.mean([lat for lat, lon in bus_latlon.values()])
+    lon_correction = np.cos(np.deg2rad(mean_lat))
+    if lon_correction <= 0 or np.isnan(lon_correction):
+        lon_correction = np.cos(np.deg2rad(59.5))
+    ax.set_aspect(1.0 / lon_correction)
+
+    # Kommune boundaries
+    for km in kommune_polys:
+        ax.fill(km['lons'], km['lats'], color='#EEEEEE',
+                edgecolor='#BDBDBD', linewidth=0.5, zorder=1)
+        ax.text(np.mean(km['lons']), np.mean(km['lats']), km['name'],
+                fontsize=5.5, ha='center', va='center', color='#999999',
+                fontstyle='italic', zorder=2)
+
+    # --- Draw lines colored by congestion frequency ---
+    for line_name, ld in line_data.items():
+        bus0, bus1 = ld['bus0'], ld['bus1']
+        if bus0 not in bus_latlon or bus1 not in bus_latlon:
+            continue
+
+        lat0, lon0 = bus_latlon[bus0]
+        lat1, lon1 = bus_latlon[bus1]
+        v = ld['voltage']
+        base_width = VOLTAGE_WIDTHS.get(v, 1.0)
+        pct90 = ld['pct_above_90']
+        pct70 = ld['pct_above_70']
+
+        # Color by congestion frequency
+        if pct90 >= 0.50:
+            color, width, alpha = '#B71C1C', base_width * 3.0, 0.95   # dark red
+        elif pct90 >= 0.10:
+            color, width, alpha = '#D32F2F', base_width * 2.5, 0.90   # red
+        elif pct90 >= 0.01:
+            color, width, alpha = '#EF6C00', base_width * 2.0, 0.85   # orange
+        elif pct70 >= 0.10:
+            color, width, alpha = '#F9A825', base_width * 1.6, 0.75   # yellow
+        elif pct70 >= 0.01:
+            color, width, alpha = '#FFD54F', base_width * 1.3, 0.65   # light yellow
+        else:
+            color, width, alpha = '#A5D6A7', base_width * 0.7, 0.35   # green (uncongested)
+
+        ax.plot([lon0, lon1], [lat0, lat1], color=color,
+                linewidth=width, alpha=alpha, zorder=3,
+                solid_capstyle='round')
+
+        # Annotate heavily congested lines with percentage
+        if pct90 >= 0.01:
+            mid_lon = 0.5 * (lon0 + lon1)
+            mid_lat = 0.5 * (lat0 + lat1)
+            ax.annotate(f'{pct90:.0%}', (mid_lon, mid_lat),
+                        fontsize=6, fontweight='bold', color='#B71C1C',
+                        textcoords='offset points', xytext=(4, 3),
+                        bbox=dict(boxstyle='round,pad=0.1', facecolor='white',
+                                  edgecolor='none', alpha=0.8),
+                        zorder=10)
+
+    # Transformer links
+    for _, row in links_df.iterrows():
+        bus0, bus1 = row['bus0'], row['bus1']
+        if bus0 in bus_latlon and bus1 in bus_latlon:
+            lat0, lon0 = bus_latlon[bus0]
+            lat1, lon1 = bus_latlon[bus1]
+            ax.plot([lon0, lon1], [lat0, lat1], color='#9E9E9E',
+                    linewidth=0.4, linestyle='--', alpha=0.3, zorder=2)
+
+    # Bus markers
+    major_stations = [
+        'Rød', 'Porsgrunn', 'Bamble', 'Grenland', 'Tokke', 'Vinje',
+        'Songa', 'Kjela', 'Rjukan', 'Vemorktoppen', 'Flatin', 'Hauen',
+        'Nordagutu', 'Eidsborg', 'Hjartdøla', 'Einangsmoen',
+        'Herøy', 'Brevik', 'Sørtveit', 'TINNESGATA', 'Hovholt',
+        'Gromstul', 'Knardalstrand', 'Roligheten', 'Såheim', 'Mår',
+    ]
+    labeled = set()
+    for bus, (lat, lon) in bus_latlon.items():
+        if bus.startswith('EXT_'):
+            ax.plot(lon, lat, '^', color='#FF5722', markersize=3,
+                    markeredgecolor='white', markeredgewidth=0.2,
+                    alpha=0.5, zorder=5)
+        else:
+            ax.plot(lon, lat, 's', color='#212121', markersize=3.5,
+                    markeredgecolor='white', markeredgewidth=0.3, zorder=5)
+            display = re.sub(r'_(420|300|145|132|66)$', '', bus)
+            if display in major_stations and display not in labeled:
+                labeled.add(display)
+                ax.annotate(display, (lon, lat),
+                            fontsize=6, fontweight='bold', color='#212121',
+                            textcoords='offset points', xytext=(5, -6),
+                            bbox=dict(boxstyle='round,pad=0.15',
+                                      facecolor='white', edgecolor='none',
+                                      alpha=0.8),
+                            zorder=9)
+
+    # Legend
+    legend_elements = [
+        mlines.Line2D([], [], color='#B71C1C', lw=3.5, label='>90% loading ≥50% of hours'),
+        mlines.Line2D([], [], color='#D32F2F', lw=3.0, label='>90% loading 10–50% of hours'),
+        mlines.Line2D([], [], color='#EF6C00', lw=2.5, label='>90% loading 1–10% of hours'),
+        mlines.Line2D([], [], color='#F9A825', lw=2.0, label='>70% loading ≥10% of hours'),
+        mlines.Line2D([], [], color='#FFD54F', lw=1.5, label='>70% loading 1–10% of hours'),
+        mlines.Line2D([], [], color='#A5D6A7', lw=1.0, label='No significant congestion'),
+    ]
+    ax.legend(handles=legend_elements, loc='lower left', fontsize=7.5,
+              framealpha=0.95, edgecolor='#CCCCCC',
+              title='Congestion frequency (8,784 hours)', title_fontsize=8.5)
+
+    ax.set_title(f'Telemark Power Grid — Congestion Heatmap\n'
+                 f'{label} — Annual frequency of line loading >90%',
+                 fontsize=13, fontweight='bold', pad=12)
+    ax.set_xlabel('Longitude', fontsize=10)
+    ax.set_ylabel('Latitude', fontsize=10)
+    ax.tick_params(labelsize=8)
+    plt.tight_layout()
+
+    if output_path:
+        plt.savefig(output_path, dpi=200, bbox_inches='tight', facecolor='white')
+        print(f"    Saved: {output_path}")
+    plt.show()
+    return fig, ax
+
+
+# --------------------------------------------------------------------------
+# INTERACTIVE CONGESTION HEATMAP (pydeck)
+# --------------------------------------------------------------------------
+
+def export_congestion_heatmap_html(scenario_name, output_path=None):
+    """
+    Export interactive pydeck HTML map with lines colored by congestion
+    frequency. Hover over lines for exact loading statistics.
+    """
+    try:
+        import pydeck
+    except ImportError:
+        print("  pydeck not installed — skipping interactive congestion map")
+        return
+
+    buses_df, lines_df, links_df, bus_latlon = load_network_static()
+    label = SCENARIO_LABELS.get(scenario_name, scenario_name)
+
+    # Load full-year line flows
+    flows_path = RESULTS_DIR / f'lines-p0_{scenario_name}.csv'
+    if not flows_path.exists():
+        print(f"  WARNING: {flows_path.name} not found")
+        return
+    flows = pd.read_csv(flows_path, index_col=0)
+    n_hours = len(flows)
+    print(f"\n  Interactive congestion heatmap: {label} — {n_hours} hours")
+
+    # Build path data with congestion stats
+    path_data = []
+    for _, row in lines_df.iterrows():
+        line_name = row['line']
+        s_nom = row['s_nom']
+        bus0, bus1 = row['bus0'], row['bus1']
+
+        if bus0 not in bus_latlon or bus1 not in bus_latlon:
+            continue
+
+        lat0, lon0 = bus_latlon[bus0]
+        lat1, lon1 = bus_latlon[bus1]
+        v = VOLTAGE_MAP.get(int(s_nom), 132)
+
+        if line_name in flows.columns and s_nom > 0:
+            loading = flows[line_name].abs() / s_nom
+            pct90 = float((loading >= 0.9).sum() / n_hours)
+            pct70 = float((loading >= 0.7).sum() / n_hours)
+            max_ld = float(loading.max())
+            mean_ld = float(loading.mean())
+        else:
+            pct90 = pct70 = max_ld = mean_ld = 0.0
+
+        # Color by congestion frequency (RGB)
+        if pct90 >= 0.50:
+            color, width = [183, 28, 28], 80
+        elif pct90 >= 0.10:
+            color, width = [211, 47, 47], 60
+        elif pct90 >= 0.01:
+            color, width = [239, 108, 0], 45
+        elif pct70 >= 0.10:
+            color, width = [249, 168, 37], 35
+        elif pct70 >= 0.01:
+            color, width = [255, 213, 79], 25
+        else:
+            color, width = [165, 214, 167], 15
+
+        path_data.append({
+            'path': [[lon0, lat0], [lon1, lat1]],
+            'color': color,
+            'width': width,
+            'name': line_name,
+            'voltage': f'{v} kV',
+            'capacity': f'{s_nom:.0f} MW',
+            'pct_above_90': f'{pct90:.1%}',
+            'pct_above_70': f'{pct70:.1%}',
+            'max_loading': f'{max_ld:.1%}',
+            'mean_loading': f'{mean_ld:.1%}',
+        })
+
+    # Bus scatter data
+    bus_data = []
+    for bus, (lat, lon) in bus_latlon.items():
+        display = re.sub(r'_(420|300|145|132|66)$', '', bus)
+        is_ext = bus.startswith('EXT_')
+        bus_data.append({
+            'position': [lon, lat],
+            'name': display,
+            'color': [255, 87, 34] if is_ext else [33, 33, 33],
+            'radius': 200 if is_ext else 300,
+        })
+
+    # Pydeck layers
+    line_layer = pydeck.Layer(
+        "PathLayer",
+        data=path_data,
+        get_path="path",
+        get_color="color",
+        get_width="width",
+        width_min_pixels=1,
+        pickable=True,
+    )
+    bus_layer = pydeck.Layer(
+        "ScatterplotLayer",
+        data=bus_data,
+        get_position="position",
+        get_fill_color="color",
+        get_radius="radius",
+        pickable=True,
+    )
+
+    # Center view
+    all_lats = [lat for lat, lon in bus_latlon.values()]
+    all_lons = [lon for lat, lon in bus_latlon.values()]
+    view = pydeck.ViewState(
+        latitude=np.mean(all_lats), longitude=np.mean(all_lons),
+        zoom=8, pitch=0,
+    )
+
+    tooltip = {
+        "html": "<b>{name}</b><br>"
+                "Voltage: {voltage}<br>"
+                "Capacity: {capacity}<br>"
+                "&gt;90% loading: {pct_above_90}<br>"
+                "&gt;70% loading: {pct_above_70}<br>"
+                "Max loading: {max_loading}<br>"
+                "Mean loading: {mean_loading}",
+        "style": {
+            "backgroundColor": "white",
+            "color": "#333",
+            "fontSize": "13px",
+            "padding": "8px 12px",
+            "borderRadius": "4px",
+        },
+    }
+
+    deck = pydeck.Deck(
+        layers=[line_layer, bus_layer],
+        initial_view_state=view,
+        tooltip=tooltip,
+        map_style="light",
+    )
+
+    if output_path is None:
+        output_path = str(RESULTS_DIR / f'congestion_{scenario_name}.html')
+    deck.to_html(output_path)
+
+    # Inject legend + title
+    legend_html = """
+    <div style="position: fixed; bottom: 30px; left: 30px; z-index: 9999;
+                background: white; padding: 12px 16px; border-radius: 6px;
+                box-shadow: 0 2px 6px rgba(0,0,0,0.3); font-family: Arial, sans-serif;
+                font-size: 12px; line-height: 1.9;">
+        <b style="font-size: 13px;">Congestion Frequency</b><br>
+        <span style="color: #B71C1C;">&#9644;&#9644;</span> &gt;90% loading &ge;50% of hours<br>
+        <span style="color: #D32F2F;">&#9644;&#9644;</span> &gt;90% loading 10–50% of hours<br>
+        <span style="color: #EF6C00;">&#9644;&#9644;</span> &gt;90% loading 1–10% of hours<br>
+        <span style="color: #F9A825;">&#9644;&#9644;</span> &gt;70% loading &ge;10% of hours<br>
+        <span style="color: #FFD54F;">&#9644;&#9644;</span> &gt;70% loading 1–10% of hours<br>
+        <span style="color: #A5D6A7;">&#9644;&#9644;</span> No significant congestion
+    </div>
+    <div style="position: fixed; top: 20px; left: 20px; z-index: 9999;
+                background: white; padding: 10px 16px; border-radius: 6px;
+                box-shadow: 0 2px 6px rgba(0,0,0,0.3); font-family: Arial, sans-serif;
+                font-size: 15px; font-weight: bold;">
+        SCENARIO_LABEL
+    </div>
+    """.replace("SCENARIO_LABEL", f"Congestion Heatmap &mdash; {label}")
+
+    with open(output_path, 'r') as f:
+        html = f.read()
+    html = html.replace('</body>', legend_html + '</body>')
+    with open(output_path, 'w') as f:
+        f.write(html)
+
+    print(f"    Saved: {output_path}")
+
+
 # ---------------------------------------------------------------------
 # Main
 # ---------------------------------------------------------------------
@@ -1240,6 +1600,18 @@ def main():
             scenario_name,
             snapshot_idx=peak_idx,
             output_path=str(RESULTS_DIR / 'plots' / f'line_loading_{scenario_name}_grenland.png'),
+        )
+
+    # --- Congestion heatmaps (static + interactive) ---
+    for scenario_name in SCENARIO_NAMES:
+        plot_congestion_heatmap(
+            scenario_name,
+            output_path=str(RESULTS_DIR / 'plots' / f'congestion_{scenario_name}.png'),
+        )
+    for scenario_name in SCENARIO_NAMES:
+        export_congestion_heatmap_html(
+            scenario_name,
+            output_path=str(RESULTS_DIR / f'congestion_{scenario_name}.html'),
         )
 
     # --- Spot price plot ---

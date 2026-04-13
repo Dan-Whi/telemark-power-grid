@@ -46,10 +46,17 @@ SCENARIO_NAMES = {
     '4_large_nuclear': 'Large nuclear',
 }
 
-# Create results directory
-os.makedirs(RESULTS_DIR, exist_ok=True)
-os.makedirs(RESULTS_DIR / "plots", exist_ok=True)
-os.makedirs(RESULTS_DIR / "tables", exist_ok=True)
+
+def prompt_grid_choice():
+    """Ask the user whether to run on the current or future grid."""
+    while True:
+        ans = input("\nSelect grid  [c]urrent / [f]uture (default c): "
+                    ).strip().lower()
+        if ans in ('', 'c', 'current'):
+            return 'current'
+        if ans in ('f', 'future'):
+            return 'future'
+        print("  Please enter 'c' or 'f'.")
 
 
 # --------------------------------------------------------------------------
@@ -546,9 +553,27 @@ def create_summary_table(dispatch_results, loading_results, ie_results, scenario
 # --------------------------------------------------------------------------
 
 def main():
+    global SCENARIOS_DIR, RESULTS_DIR
+
     print("=" * 60)
     print("TELEMARK POWER GRID - ANALYSIS")
     print("=" * 60)
+
+    grid = prompt_grid_choice()
+    if grid == 'future':
+        SCENARIOS_DIR = BASE_DIR / "scenarios" / "future"
+        RESULTS_DIR = BASE_DIR / "results" / "futureGrid"
+        print(f"  -> Using FUTURE grid")
+    else:
+        SCENARIOS_DIR = BASE_DIR / "scenarios"
+        RESULTS_DIR = BASE_DIR / "results"
+        print(f"  -> Using CURRENT grid")
+    print(f"     scenarios: {SCENARIOS_DIR}")
+    print(f"     results:   {RESULTS_DIR}")
+
+    os.makedirs(RESULTS_DIR, exist_ok=True)
+    os.makedirs(RESULTS_DIR / "plots", exist_ok=True)
+    os.makedirs(RESULTS_DIR / "tables", exist_ok=True)
 
     # Load all scenarios
     scenarios = load_all_scenarios()

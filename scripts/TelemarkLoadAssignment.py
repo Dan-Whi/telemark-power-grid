@@ -638,8 +638,15 @@ def load_fylke_boundary():
     return polygons
 
 
-def export_interactive_maps(network):
-    """Export interactive pydeck maps (overview + detail) as HTML files."""
+def export_interactive_maps(network, name_suffix=""):
+    """Export interactive pydeck maps (overview + detail) as HTML files.
+
+    name_suffix: appended before .html (e.g. "_future") so this function
+    can also be called from TelemarkStatnettFutureGrid.py without
+    overwriting the current-grid maps. NOTE: this function mutates
+    network.buses.x/y (UTM33 -> lat/lon) in place, so call it AFTER
+    export_to_csv_folder if you still need the UTM coordinates.
+    """
     try:
         import pydeck  # noqa: F401
     except ImportError:
@@ -713,8 +720,10 @@ def export_interactive_maps(network):
     )
 
     for label, bus_sz, line_w, link_w, fname in [
-        ("overview", 0.6, line_widths_overview, 0.4, "telemark_interactive_overview.html"),
-        ("detail", 0.2, line_widths_detail, 0.1, "telemark_interactive_detail.html"),
+        ("overview", 0.6, line_widths_overview, 0.4,
+         f"telemark_interactive_overview{name_suffix}.html"),
+        ("detail", 0.2, line_widths_detail, 0.1,
+         f"telemark_interactive_detail{name_suffix}.html"),
     ]:
         d = network.explore(bus_size=bus_sz, line_color=line_colors,
                             line_width=line_w, link_width=link_w)

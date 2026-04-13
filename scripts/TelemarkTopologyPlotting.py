@@ -39,6 +39,7 @@ warnings.filterwarnings('ignore')
 BASE_DIR = Path.home() / "Documents" / "MasterThesis" / "Telemark_Model"
 DATA_DIR = BASE_DIR / "data"
 NETWORK_DIR = BASE_DIR / "telemark_pypsa_export"
+FUTURE_NETWORK_DIR = BASE_DIR / "telemark_loaded_network_future"
 
 HYDRO_CSV = DATA_DIR / "Vannkraftverk.csv"
 HYDRO_SHP = DATA_DIR / "Vannkraftverk.shp"
@@ -193,8 +194,17 @@ def get_line_voltage(network, line_name):
 
 
 def plot_network_map(network, buses_df, hydro_csv_path, hydro_shp_path,
-                     kommune_csv_path, kommune_shp_path):
-    """Plot clean network maps using bus-to-bus connections."""
+                     kommune_csv_path, kommune_shp_path,
+                     name_suffix="", include_zoom=True):
+    """Plot clean network maps using bus-to-bus connections.
+
+    name_suffix: appended before .png on the full-grid figure (e.g. "_future")
+    so the same function can plot both current and future grids without
+    overwriting it.
+    include_zoom: when False, skip the Grenland/Herøya/Gromstul/Vemork zoom
+    plots (used for the future grid so the current-grid zooms aren't
+    overwritten).
+    """
 
     bus_latlon = get_bus_coords(network, buses_df)
 
@@ -376,10 +386,13 @@ def plot_network_map(network, buses_df, hydro_csv_path, hydro_shp_path,
     ax.tick_params(labelsize=8)
     ax.set_aspect(1.8)
     plt.tight_layout()
-    plt.savefig(str(BASE_DIR / 'scripts' / 'telemark_grid_map.png'),
+    plt.savefig(str(BASE_DIR / 'scripts' / f'telemark_grid_map{name_suffix}.png'),
                 dpi=200, bbox_inches='tight', facecolor='white')
-    print("  Saved: telemark_grid_map.png")
+    print(f"  Saved: telemark_grid_map{name_suffix}.png")
     plt.show()
+
+    if not include_zoom:
+        return
 
     # ========================
     # PLOT 2: Grenland zoom
@@ -748,3 +761,18 @@ if __name__ == "__main__":
     print(f"  {len(buses_df)} bus metadata entries")
 
     plot_network_map(network, buses_df, HYDRO_CSV, HYDRO_SHP, KOMMUNE_CSV, KOMMUNE_SHP)
+
+    # --- Future grid (Statnett planned upgrades) ---
+    if FUTURE_NETWORK_DIR.exists():
+        print("\nLoading future grid from telemark_loaded_network_future/...")
+        future_network = pypsa.Network()
+        future_network.import_from_csv_folder(str(FUTURE_NETWORK_DIR))
+        print(f"  {len(future_network.buses)} buses, {len(future_network.lines)} lines, "
+              f"{len(future_network.links)} links, "
+              f"{len(future_network.generators)} generators")
+        plot_network_map(future_network, buses_df, HYDRO_CSV, HYDRO_SHP,
+                         KOMMUNE_CSV, KOMMUNE_SHP,
+                         name_suffix="_future", include_zoom=False)
+    else:
+        print(f"\nSkipping future grid plot — {FUTURE_NETWORK_DIR} not found. "
+              f"Run TelemarkStatnettFutureGrid.py first.")
