@@ -262,6 +262,48 @@ def upgrade_statnett_future_grid(network):
     )
     print("  Added link TR_Tokke_420_300 (1000 MVA)")
 
+    # --- 8. Reskjem 420/132 transformer + 132 kV line to TINNESGATA ---
+    # Statnett's planned Reskjem station includes a 420 -> 132 kV step-down
+    # that feeds into the East-Telemark 132 kV regional grid (Hjartdal -
+    # Kongsberg - Skien corridor, via TINNESGATA). This is the planned
+    # mitigation for the ~420 MW production vs 120 MW load imbalance
+    # documented in Lede's area plan.
+    #
+    # Physical topology: Reskjem_132 bus co-located with Reskjem_420,
+    # a 1000 MVA 420/132 transformer link, and a ~10 km 132 kV line
+    # from Reskjem_132 to TINNESGATA.
+    print("\n-- Add Reskjem 420/132 station + line to TINNESGATA --")
+    network.add("Bus", "Reskjem_132", v_nom=132.0,
+                x=network.buses.at['Reskjem_420', 'x'],
+                y=network.buses.at['Reskjem_420', 'y'])
+    print("  Added bus Reskjem_132")
+
+    network.add(
+        "Link", "TR_Reskjem_420_132",
+        bus0="Reskjem_420", bus1="Reskjem_132",
+        p_nom=400.0, p_min_pu=-1.0, efficiency=1.0,
+    )
+    print("  Added link TR_Reskjem_420_132 (400 MVA)")
+
+    # 132 kV line Reskjem_132 - TINNESGATA, standard params from
+    # TelemarkNetworkTopology.LINE_PARAMS (132 kV: 280 MVA)
+    LINE_132_R_PER_KM = 0.067
+    LINE_132_X_PER_KM = 0.340
+    LINE_132_S_NOM = 280.0
+    x0, y0 = network.buses.loc['Reskjem_132', ['x', 'y']]
+    x1, y1 = network.buses.loc['TINNESGATA', ['x', 'y']]
+    length_km = math.hypot(x1 - x0, y1 - y0) / 1000.0
+    network.add(
+        "Line", "Reskjem_TINNESGATA_132_future",
+        bus0="Reskjem_132", bus1="TINNESGATA",
+        r=LINE_132_R_PER_KM * length_km,
+        x=LINE_132_X_PER_KM * length_km,
+        s_nom=LINE_132_S_NOM,
+        length=length_km,
+        v_nom=132.0,
+    )
+    print(f"  Added 132 kV line Reskjem_TINNESGATA_132_future ({length_km:.1f} km)")
+
 
 def upgrade_grenland_420kv_corridor(network):
     """

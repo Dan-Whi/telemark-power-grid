@@ -1154,22 +1154,33 @@ def build_network(buses_df, transmission_lines, regional_lines,
                 )
             print("  Added manual 132 kV line: TINNESGATA - Såheim")
 
-    # Missing 132 kV line: TINNESGATA - Hjartdøla (ca. 30 km)
+    # Missing 132 kV line: TINNESGATA - Hjartdøla (ca. 30 km, parallel pair)
     if 'TINNESGATA' in network.buses.index and 'Hjartdøla' in network.buses.index:
-        if 'TINNESGATA_Hjartdola_132_manual' not in network.lines.index:
-            length_m = 30000
-            r, x, s_nom = compute_line_impedance(132, length_m)
-            network.add(
-                "Line",
-                "TINNESGATA_Hjartdola_132_manual",
-                bus0="TINNESGATA",
-                bus1="Hjartdøla",
-                r=r,
-                x=x,
-                s_nom=s_nom,
-                length=length_m / 1000.0
+        length_m = 30000
+        r, x, s_nom = compute_line_impedance(132, length_m)
+        for i in (1, 2):
+            name = f"TINNESGATA_Hjartdola_132_manual_{i}"
+            if name not in network.lines.index:
+                network.add(
+                    "Line", name,
+                    bus0="TINNESGATA", bus1="Hjartdøla",
+                    r=r, x=x, s_nom=s_nom,
+                    length=length_m / 1000.0,
                 )
-            print("  Added manual 132 kV line: TINNESGATA - Hjartdøla")
+        print("  Added manual 132 kV parallel pair: TINNESGATA - Hjartdøla")
+
+    # NVE-imported "Hjartdøla - Rød" line is actually a parallel pair in reality.
+    # Add a second line with the same impedance/length.
+    if 'Hjartdøla - Rød' in network.lines.index and \
+       'Hjartdola_Rod_132_manual_parallel' not in network.lines.index:
+        ref = network.lines.loc['Hjartdøla - Rød']
+        network.add(
+            "Line", "Hjartdola_Rod_132_manual_parallel",
+            bus0=ref['bus0'], bus1=ref['bus1'],
+            r=ref['r'], x=ref['x'], s_nom=ref['s_nom'],
+            length=ref['length'],
+        )
+        print("  Added parallel to NVE line: Hjartdøla - Rød")
 
     # Missing 420 kV line: Rjukan_420 - Vemorktoppen_420 (ca. 10 km)
     if 'Rjukan_420' in network.buses.index and 'Vemorktoppen_420' in network.buses.index:

@@ -71,7 +71,9 @@ EINANGSMOEN - SKRIMSDALEN,SKRIMSDALEN,Einangsmoen,280.0
 LIO-ÅMOT,LIO_66,AAMOT,100.0
 S 132 HOLTANE-GJERSTAD,EXT_S_132_HOLTANE,T_66_HAUGHOLT_132,280.0
 TINNESGATA_Saheim_132_manual,TINNESGATA,Såheim_132,280.0
-TINNESGATA_Hjartdola_132_manual,TINNESGATA,Hjartdøla,280.0
+TINNESGATA_Hjartdola_132_manual_1,TINNESGATA,Hjartdøla,280.0
+TINNESGATA_Hjartdola_132_manual_2,TINNESGATA,Hjartdøla,280.0
+Hjartdola_Rod_132_manual_parallel,Hjartdøla,Rød_132,280.0
 Grenland_Tordal_132_parallel_manual,Grenland_132,Tørdal,280.0
 Tordal_Einangsmoen_132_parallel_manual,Tørdal,Einangsmoen,280.0
 Einangsmoen_Skrimsdalen_132_parallel_manual,Einangsmoen,SKRIMSDALEN,280.0
