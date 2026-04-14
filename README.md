@@ -14,10 +14,10 @@ This project models the transmission (420/300 kV) and regional (132/66 kV) power
 
 | Scenario | Demand (GWh) | Hydro (GWh) | Nuclear (GWh) | Net Import (GWh) | Import share |
 |----------|-------------|-------------|---------------|-------------------|-------------|
-| Base case | 5,479 | 14,278 | 0 | -8,818 (export) | 6.4% |
-| Increased demand | 17,820 | 14,278 | 0 | +3,523 | 20.9% |
-| Co-located SMRs | 17,820 | 14,278 | 4,507 | -983 (export) | 9.0% |
-| Large nuclear | 17,820 | 14,278 | 7,511 | -3,988 (export) | 7.8% |
+| Base case | 5,479 | 14,255 | 0 | -8,795 (export) | 6.4% |
+| Increased demand | 17,820 | 14,257 | 0 | +3,544 | 21.0% |
+| Co-located SMRs | 17,820 | 14,255 | 4,508 | -961 (export) | 9.0% |
+| Large nuclear | 17,820 | 14,257 | 7,511 | -3,967 (export) | 7.8% |
 
 ### Future grid (Statnett 420 kV upgrades)
 
@@ -25,16 +25,16 @@ This project models the transmission (420/300 kV) and regional (132/66 kV) power
 
 ![Telemark future grid network topology](scripts/telemark_grid_map_future.png)
 
-Energy balances on the future grid are **identical** to the current grid — transmission capacity is not the binding constraint on total dispatch in either case, so hydro output, nuclear output, imports and exports match across all four scenarios. The effect of the 420 kV upgrades shows up instead as congestion relief: roughly 15–20 fewer lines sit above 80% loading in every scenario.
+Energy balances on the future grid are **identical** to the current grid — transmission capacity is not the binding constraint on total dispatch in either case, so hydro output, nuclear output, imports and exports match across all four scenarios. The effect of the 420 kV upgrades shows up instead as congestion relief: roughly 10–15 fewer lines sit above 80% loading in every scenario.
 
 | Scenario | Lines stressed (>80%) — current | Lines stressed (>80%) — future |
 |----------|-------------------------------:|-------------------------------:|
-| Base case | 54 | 37 |
-| Increased demand | 56 | 36 |
-| Co-located SMRs | 56 | 41 |
-| Large nuclear | 56 | 36 |
+| Base case | 52 | 39 |
+| Increased demand | 54 | 42 |
+| Co-located SMRs | 54 | 44 |
+| Large nuclear | 54 | 37 |
 
-**Note on model scope:** the external grid is represented as uniform NO2 price-taking boundary generators, so the optimisation captures only Telemark's local balance. It does not model Telemark's role as a transit corridor for hydro flowing from western Norway through the 420 kV spine toward Oslo-area load and the HVDC interconnectors (NSL, NordLink, Skagerrak). Statnett's planned 420 kV upgrades are driven largely by this transit need, so the congestion relief reported above is a lower bound on the transmission value of the upgrades.
+**Note on model scope:** external grid connections are represented as price-taking boundary generators in their respective Nord Pool bidding zones (NO1 or NO2), with hourly day-ahead prices from ENTSO-E driving import/export behaviour. This captures the NO1↔NO2 price spread that pushes power across Telemark's 420 kV spine toward Oslo-area load and the HVDC interconnectors (NSL, NordLink, Skagerrak), but the model still only optimises Telemark's local balance — it does not co-optimise the surrounding Nordic system. Statnett's planned 420 kV upgrades are driven partly by this transit need, so the congestion relief reported above should be read as a lower bound on the transmission value of the upgrades.
 
 ## Model components
 
@@ -69,7 +69,7 @@ Telemark_Model/
 │   ├── consumption_norway.csv              # Hourly consumption (not in git)
 │   ├── hydro_availability.txt              # Hourly hydro availability (0-1)
 │   ├── solar_availability.txt              # Hourly solar availability (0-1)
-│   └── GUI_ENERGY_PRICES_*.csv            # Hourly NO2 day-ahead spot prices (ENTSO-E)
+│   └── GUI_ENERGY_PRICES_*.csv            # Hourly NO1/NO2 day-ahead spot prices (ENTSO-E)
 ├── scripts/
 │   ├── TelemarkNetworkTopology.py          # Phase 1: Build network topology
 │   ├── TelemarkLoadAssignment.py           # Phase 2: Assign loads + availability profiles
@@ -107,7 +107,7 @@ Scripts run in sequence — each builds on the previous output. The pipeline sup
 ### Phase 1 — Build the base network (run once)
 
 1. **TelemarkNetworkTopology.py** — Parses NVE shapefiles/CSVs, builds the PyPSA network → `telemark_pypsa_export/`
-2. **TelemarkLoadAssignment.py** — Adds 2024 hourly municipal loads + hydro/solar availability profiles + NO2 spot prices, exports interactive HTML maps → `telemark_loaded_network/`
+2. **TelemarkLoadAssignment.py** — Adds 2024 hourly municipal loads + hydro/solar availability profiles + zonal NO1/NO2 spot prices (external buses mapped to their Nord Pool zone), exports interactive HTML maps → `telemark_loaded_network/`
 
 ### Phase 2a — Current grid pipeline
 
@@ -135,7 +135,7 @@ Scripts run in sequence — each builds on the previous output. The pipeline sup
 - **Consumption**: Hourly municipal data per group (households, industry, business)
 - **Availability profiles**: Hourly hydro profile from Elhub and hourly solar profile from PVGIS
 - **Marginal costs**: Technology cost assumptions from Frew et al. (2025), [SSRN 6467238](https://papers.ssrn.com/sol3/papers.cfm?abstract_id=6467238)
-- **Electricity spot prices**: Hourly NO2 day-ahead prices for 2024 from the [ENTSO-E Transparency Platform](https://transparency.entsoe.eu/)
+- **Electricity spot prices**: Hourly NO1 and NO2 day-ahead prices for 2024 from the [ENTSO-E Transparency Platform](https://transparency.entsoe.eu/) — each external bus is assigned the price of its Nord Pool bidding zone (Sylling/Hasle/Flesaker/Eiker/Skollenborg → NO1, all others → NO2)
 
 ## Load distribution
 
@@ -150,6 +150,7 @@ Scripts run in sequence — each builds on the previous output. The pipeline sup
 - Frøystul transformer station (132 kV) added, connected to Såheim (15 km)
 - Eika–Lio 66 kV corridor split into 5 segments via Kolltveit, Kviteseid, Osen, Åmdal
 - Voll/Bolvik area line corrections: Bolvik–Rafnes rerouted to Rønningen, Knardalstrand–Rafnes rerouted to Knardalstrand–Rønningen
+- Future grid only: Statnett's planned **Reskjem 420/132 kV station** added (bus + 400 MVA transformer + 132 kV line to TINNESGATA) to relieve the Notodden-area 132 kV network ahead of the Gromstul datacenter load
 
 ## Requirements
 
