@@ -804,16 +804,26 @@ def add_external_grid_connections(network, bus_registry):
     infinite bus behind an impedance (the existing line to the border).
     """
     print("\nAdding external grid connections...")
-    
+
     ext_buses = [b for b in network.buses.index if b.startswith('EXT_')]
-    
+
     if not ext_buses:
         print("  No external buses found!")
         return
-    
+
+    # Buses into hydro-rich NO2 west (Rogaland/Agder) — these cannot realistically
+    # absorb Telemark's hydro surplus, so export is blocked (import still allowed).
+    # Represents NO2-internal congestion not captured at hourly resolution.
+    IMPORT_ONLY_BUSES = {
+        'EXT_Rjukan',    # Kvilldal-Rjukan 420 kV → Ulla-Førre / Rogaland
+        'EXT_Kvanndal',  # → Sira-Kvina / Rogaland
+        'EXT_Førre',     # → Ulla-Førre / Rogaland
+        'EXT_Holen',     # → Otra / Setesdalen
+    }
+
     for bus in ext_buses:
         v_nom = network.buses.loc[bus, 'v_nom']
-        
+
         # Capacity matches the line thermal limit (line is the bottleneck)
         if v_nom >= 400:
             p_nom = 1500  # MW — matches 420 kV line s_nom
@@ -823,13 +833,15 @@ def add_external_grid_connections(network, bus_registry):
             p_nom = 280   # MW — matches 132 kV line s_nom
         else:
             p_nom = 100   # MW — matches 66 kV line s_nom
-        
+
+        p_min_pu = 0 if bus in IMPORT_ONLY_BUSES else -1
+
         gen_name = f"GRID_{bus}"
         network.add("Generator",
                      gen_name,
                      bus=bus,
                      p_nom=p_nom,
-                     p_min_pu=-1,  # allows export (negative generation)
+                     p_min_pu=p_min_pu,  # 0 = import-only, -1 = bi-directional
                      carrier="external_grid",
                      marginal_cost=50)  # higher cost than hydro, so local gen used first
     
@@ -2011,7 +2023,23 @@ def build_network(buses_df, transmission_lines, regional_lines,
         print(f"\nRemoving {len(isolated_final)} remaining isolated buses before external grid...")
         print("  " + ", ".join(isolated_final))
         remove_network_buses_and_components(network, isolated_final)
-    
+
+    # ------------------------------------------------------------------
+    # 8D. Scale hydro + solar to installed Telemark capacity
+    # ------------------------------------------------------------------
+    # Run after all bus cleanup so dropped generators don't dilute the total.
+    # - Hydro: NVE registry sums to ~2677 MW, reported installed is 2685.7 MW
+    # - Solar: NVE registry covers only the two largest plants (~19.5 MW),
+    #   actual installed including smaller rooftop PV is ~48 MW
+    for carrier, target in [('hydro', 2685.7), ('solar', 48.0)]:
+        mask = network.generators['carrier'] == carrier
+        current = network.generators.loc[mask, 'p_nom'].sum()
+        if current > 0:
+            network.generators.loc[mask, 'p_nom'] *= target / current
+            print(f"  Scaled {carrier}: {current:.1f} → "
+                  f"{network.generators.loc[mask, 'p_nom'].sum():.1f} MW "
+                  f"(target {target:.1f})")
+
     # ------------------------------------------------------------------
     # 9. Add external grid connections
     # ------------------------------------------------------------------

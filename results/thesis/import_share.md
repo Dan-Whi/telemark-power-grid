@@ -1,6 +1,6 @@
 | Scenario | Net import (GWh) | Import share (%) |
 | --- | --- | --- |
-| Base case | -8795.0 | 6.4 |
-| Increased demand | 3544.2 | 21.03 |
-| Co-located SMRs | -961.3 | 9.0 |
-| Large nuclear | -3966.8 | 7.76 |
+| Base case | -8240.5 | 6.5 |
+| Increased demand | 4098.7 | 24.22 |
+| Co-located SMRs | -406.9 | 11.71 |
+| Large nuclear | -3412.3 | 9.12 |
