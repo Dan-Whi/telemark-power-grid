@@ -182,19 +182,20 @@ def write_energy_balance(results_dir: Path) -> None:
 # ---------------------------------------------------------------------------
 
 DISPATCH_COLORS = {
-    'solar':   '#F9D71C',
-    'nuclear': '#A379C2',
-    'hydro':   '#6AA5D6',
-    'import':  '#B0B0B0',
-    'export':  '#E0E0E0',
+    'solar':   '#F4C430',
+    'nuclear': '#A23B72',
+    'hydro':   '#2E86AB',
+    'import':  '#8E8A73',
+    'export':  '#9BB7C9',
+    'demand':  '#000000',
 }
 
 DISPATCH_LABELS = {
     'solar':   'Solar',
     'nuclear': 'Nuclear',
     'hydro':   'Hydro',
-    'import':  'Net import',
-    'export':  'Net export',
+    'import':  'Import',
+    'export':  'Export',
 }
 
 
@@ -206,78 +207,52 @@ def _load_hourly(results_dir: Path, key: str) -> pd.DataFrame | None:
     return df
 
 
-def _plot_dispatch(ax, df: pd.DataFrame, title: str, *, date_fmt: str) -> None:
-    """Stacked dispatch with export as negative fill. df is MW at any
-    temporal resolution (hourly or daily)."""
-    t = df.index
-    solar   = df['solar_mw'].values
-    nuclear = df['nuclear_mw'].values
-    hydro   = df['hydro_mw'].values
-    net_ext = df['net_external_mw'].values  # + = import, - = export
-    imp = np.where(net_ext > 0, net_ext, 0.0)
-    exp = np.where(net_ext < 0, net_ext, 0.0)  # negative
-
-    # Stacked positive sources: solar → nuclear → hydro → import
-    y0 = np.zeros_like(solar)
-    y1 = y0 + solar
-    y2 = y1 + nuclear
-    y3 = y2 + hydro
-    y4 = y3 + imp
-
-    ax.fill_between(t, y0, y1, color=DISPATCH_COLORS['solar'],   label=DISPATCH_LABELS['solar'],   linewidth=0)
-    ax.fill_between(t, y1, y2, color=DISPATCH_COLORS['nuclear'], label=DISPATCH_LABELS['nuclear'], linewidth=0)
-    ax.fill_between(t, y2, y3, color=DISPATCH_COLORS['hydro'],   label=DISPATCH_LABELS['hydro'],   linewidth=0)
-    ax.fill_between(t, y3, y4, color=DISPATCH_COLORS['import'],  label=DISPATCH_LABELS['import'],  linewidth=0)
-    ax.fill_between(t, 0, exp, color=DISPATCH_COLORS['export'],  label=DISPATCH_LABELS['export'],  linewidth=0)
-
-    ax.plot(t, df['total_demand_mw'].values, color='black', linewidth=1.2, label='Demand')
-
-    ax.axhline(0, color='black', linewidth=0.5)
-    ax.set_ylabel('MW')
-    ax.grid(True, linestyle=':', alpha=0.5)
-    ax.xaxis.set_major_formatter(mdates.DateFormatter(date_fmt))
-    for lbl in ax.get_xticklabels():
-        lbl.set_rotation(0)
-
-
 def write_dispatch_plots(results_dir: Path) -> None:
+    """Weekly mean energy balance per scenario, styled to match the
+    EnergyPLAN plots in EnergyPLAN_results.py."""
     out_dir = results_dir / "thesis" / "dispatch"
     out_dir.mkdir(parents=True, exist_ok=True)
     print("\n=== Dispatch plots ===")
 
-    # Collect all scenarios to determine shared y-axis limits.
-    scenarios_data = []
+    HOURS_PER_WEEK = 168
+
     for key, label in SCENARIOS.items():
         df = _load_hourly(results_dir, key)
         if df is None:
             print(f"  [skip] {key}: no hourly CSV")
             continue
-        weekly = df.resample('1W').mean()
-        scenarios_data.append((key, label, weekly))
-    if not scenarios_data:
-        return
 
-    ymax = 0.0
-    ymin = 0.0
-    for key, label, weekly in scenarios_data:
-        top = float(weekly['total_demand_mw'].max())
-        top = max(top, float((weekly['hydro_mw'] + weekly['nuclear_mw']
-                              + weekly['solar_mw']).max()))
-        bot = float(weekly['net_external_mw'].min())
-        ymax = max(ymax, top)
-        ymin = min(ymin, bot)
-    pad = 0.08 * max(abs(ymax), abs(ymin))
+        raw = df[['total_demand_mw', 'solar_mw', 'nuclear_mw',
+                  'hydro_mw', 'net_external_mw']].copy()
+        raw['import_mw'] = raw['net_external_mw'].clip(lower=0)
+        raw['export_mw'] = (-raw['net_external_mw']).clip(lower=0)
+        raw['Week'] = np.arange(len(raw)) // HOURS_PER_WEEK + 1
+        w = raw.groupby('Week').mean()
+        x = w.index.to_numpy()
 
-    for key, label, weekly in scenarios_data:
-        fig, ax = plt.subplots(figsize=(6, 3.5))
-        _plot_dispatch(ax, weekly, label, date_fmt='%b')
-        ax.set_ylim(ymin - pad, ymax + pad)
-        ax.set_title(label, fontsize=11)
-        handles, labels_ = ax.get_legend_handles_labels()
-        ax.legend(handles, labels_, loc='upper right', fontsize=8, frameon=False)
+        fig, ax = plt.subplots(figsize=(9, 4))
+        ax.stackplot(
+            x,
+            w['nuclear_mw'], w['solar_mw'], w['hydro_mw'], w['import_mw'],
+            colors=[DISPATCH_COLORS['nuclear'], DISPATCH_COLORS['solar'],
+                    DISPATCH_COLORS['hydro'], DISPATCH_COLORS['import']],
+            labels=[DISPATCH_LABELS['nuclear'], DISPATCH_LABELS['solar'],
+                    DISPATCH_LABELS['hydro'], DISPATCH_LABELS['import']],
+        )
+        ax.fill_between(x, 0, -w['export_mw'],
+                        color=DISPATCH_COLORS['export'],
+                        label=DISPATCH_LABELS['export'])
+        ax.plot(x, w['total_demand_mw'], color=DISPATCH_COLORS['demand'],
+                linewidth=1.4, label='Demand')
+        ax.axhline(0, color='black', linewidth=0.6)
+        ax.set_ylabel('MW')
+        ax.set_xlabel('Week of year')
+        ax.set_title(f"Weekly mean energy balance — {label}")
+        ax.legend(loc='lower center', ncol=6, bbox_to_anchor=(0.5, -0.28),
+                  frameon=True)
         fig.tight_layout()
         out_path = out_dir / f"dispatch_{key}.png"
-        fig.savefig(out_path, dpi=150)
+        fig.savefig(out_path, dpi=150, bbox_inches='tight')
         plt.close(fig)
         print(f"  saved → {out_path.relative_to(BASE_DIR)}")
 
