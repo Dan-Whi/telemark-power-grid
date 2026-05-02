@@ -715,8 +715,8 @@ def export_interactive_maps(network, name_suffix=""):
     print("\n--- Exporting interactive maps ---")
 
     # Color lines by voltage level (matching topology plot colors)
-    voltage_colors = {1500: '#D32F2F', 1000: '#E65100', 300: '#7B1FA2',
-                      280: '#1565C0', 100: '#2E7D32'}
+    voltage_colors = {1500: '#D32F2F', 1000: '#2E7D32', 300: '#7B1FA2',
+                      280: '#1565C0', 100: '#5D4037'}
     line_colors = network.lines['s_nom'].map(
         lambda s: voltage_colors.get(int(s), '#1565C0'))
     line_widths_overview = network.lines['s_nom'].map(
@@ -731,9 +731,9 @@ def export_interactive_maps(network, name_suffix=""):
                 font-size: 13px; line-height: 1.8;">
         <b style="font-size: 14px;">Voltage Level</b><br>
         <span style="color: #D32F2F;">&#9644;&#9644;</span> 420 kV<br>
-        <span style="color: #E65100;">&#9644;&#9644;</span> 300 kV<br>
+        <span style="color: #2E7D32;">&#9644;&#9644;</span> 300 kV<br>
         <span style="color: #1565C0;">&#9644;&#9644;</span> 132 kV<br>
-        <span style="color: #2E7D32;">&#9644;&#9644;</span> 66 kV
+        <span style="color: #5D4037;">&#9644;&#9644;</span> 66 kV
     </div>
     """
 

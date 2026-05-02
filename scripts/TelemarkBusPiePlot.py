@@ -27,7 +27,6 @@ import math
 import re
 import csv
 import struct
-import os
 from pathlib import Path
 
 # ============================================================================
@@ -57,8 +56,8 @@ COLOR_EXTERNAL = '#90A4AE'     # Blue-grey
 
 # Lines
 VOLTAGE_COLORS = {
-    420: '#D32F2F', 300: '#E65100', 145: '#7B1FA2',
-    132: '#1565C0', 66: '#2E7D32',
+    420: '#D32F2F', 300: '#2E7D32', 145: '#7B1FA2',
+    132: '#1565C0', 66: '#5D4037',
 }
 VOLTAGE_WIDTHS = {420: 2.0, 300: 1.6, 145: 1.2, 132: 0.9, 66: 0.6}
 
@@ -197,33 +196,6 @@ def aggregate_bus_data(network, snapshot_idx=0):
             bus_data[bus]['generation'][cat] = bus_data[bus]['generation'].get(cat, 0) + mw
 
     return bus_data
-
-
-# ============================================================================
-# CIRCULAR PIE DRAWING (in display coordinates)
-# ============================================================================
-
-def draw_pie_at_point(ax, lon, lat, sizes, colors, radius_px):
-    """Draw a perfectly circular pie chart at (lon, lat)."""
-    if not sizes or sum(sizes) == 0:
-        return
-
-    total = sum(sizes)
-    start_angle = 90
-
-    for size, color in zip(sizes, colors):
-        if size <= 0: continue
-        angle = 360 * size / total
-        theta1 = start_angle - angle
-        theta2 = start_angle
-
-        wedge = mpatches.Wedge(
-            (lon, lat), radius_px, theta1, theta2,
-            facecolor=color, edgecolor='white', linewidth=0.4,
-            transform=ax.transData, zorder=10,
-        )
-        ax.add_patch(wedge)
-        start_angle -= angle
 
 
 # ============================================================================

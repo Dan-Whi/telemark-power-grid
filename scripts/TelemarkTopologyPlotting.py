@@ -8,11 +8,12 @@ Loads the exported PyPSA network from telemark_pypsa_export/ and produces
 geographic topology plots without rebuilding the network from NVE data.
 
 Plots:
-  1. Full Telemark network overview
+  1. Full Telemark network overview (current + future)
   2. Grenland area zoom
   3. Herøya area zoom
   4. Gromstul/Rød area zoom
   5. Vemorktoppen/Rjukan area zoom
+  6. Grid change map (current → future, new/upgraded lines highlighted)
 
 Author: Daniel James Whiting
 Date: 2026
@@ -124,10 +125,10 @@ def utm33_to_latlon(x, y):
 
 VOLTAGE_COLORS = {
     420: '#D32F2F',   # Red
-    300: '#E65100',   # Orange
+    300: '#2E7D32',   # Green
     145: '#7B1FA2',   # Purple
     132: '#1565C0',   # Blue
-    66:  '#2E7D32',   # Green
+    66:  '#5D4037',   # Brown
 }
 VOLTAGE_WIDTHS = {420: 2.5, 300: 2.0, 145: 1.5, 132: 1.2, 66: 0.8}
 
@@ -747,6 +748,133 @@ def plot_network_map(network, buses_df, hydro_csv_path, hydro_shp_path,
 
 
 # --------------------------------------------------------------------------
+# GRID CHANGE MAP (current → future)
+# --------------------------------------------------------------------------
+
+def plot_grid_change_map(current_network, future_network, buses_df,
+                         kommune_csv_path, kommune_shp_path, output_path):
+    """Map of the future network with new/upgraded lines and new buses
+    highlighted relative to the current network. A line is "changed" if it
+    is in the future grid but not the current one, or if its s_nom differs.
+    """
+    print("Plotting grid change map (current → future)...")
+    bus_latlon = get_bus_coords(future_network, buses_df)
+
+    cur_lines = current_network.lines
+    fut_lines = future_network.lines
+    changed_lines = set()
+    for line in fut_lines.index:
+        if line not in cur_lines.index:
+            changed_lines.add(line)
+        elif fut_lines.loc[line, 's_nom'] != cur_lines.loc[line, 's_nom']:
+            changed_lines.add(line)
+
+    new_buses = set(future_network.buses.index) - set(current_network.buses.index)
+
+    kommune_csv_raw = []
+    with open(kommune_csv_path, 'r', encoding='utf-8-sig') as f:
+        for row in csv.DictReader(f):
+            kommune_csv_raw.append({
+                'name': row.get('kommune', '').strip(),
+                'fylke_nr': row.get('fyNr', '').strip()
+            })
+    kommune_geoms = read_shp(kommune_shp_path)
+    kommune_polys = []
+    for i, attrs in enumerate(kommune_csv_raw):
+        if attrs['fylke_nr'] == '40' and i < len(kommune_geoms) and kommune_geoms[i] is not None:
+            lls = [utm33_to_latlon(p[0], p[1]) for p in kommune_geoms[i]['points']]
+            kommune_polys.append({
+                'name': attrs['name'],
+                'lats': [ll[0] for ll in lls],
+                'lons': [ll[1] for ll in lls],
+            })
+
+    fig, ax = plt.subplots(figsize=(8, 10))
+    ax.set_facecolor('#F5F5F5')
+
+    mean_lat = np.mean([lat for lat, lon in bus_latlon.values()])
+    lon_correction = np.cos(np.deg2rad(mean_lat))
+    if lon_correction <= 0 or np.isnan(lon_correction):
+        lon_correction = np.cos(np.deg2rad(59.5))
+    ax.set_aspect(1.0 / lon_correction)
+
+    for km in kommune_polys:
+        ax.fill(km['lons'], km['lats'], color='#EEEEEE',
+                edgecolor='#BDBDBD', linewidth=0.5, zorder=1)
+        ax.text(np.mean(km['lons']), np.mean(km['lats']), km['name'],
+                fontsize=5.5, ha='center', va='center', color='#999999',
+                fontstyle='italic', zorder=2)
+
+    for line in fut_lines.index:
+        bus0 = fut_lines.loc[line, 'bus0']
+        bus1 = fut_lines.loc[line, 'bus1']
+        if bus0 not in bus_latlon or bus1 not in bus_latlon:
+            continue
+        lat0, lon0 = bus_latlon[bus0]
+        lat1, lon1 = bus_latlon[bus1]
+        v = get_line_voltage(future_network, line)
+        base_width = VOLTAGE_WIDTHS.get(v, 1.0)
+
+        if line in changed_lines:
+            color, width, alpha, zorder = '#2E7D32', base_width * 1.7, 0.95, 4
+        else:
+            color, width, alpha, zorder = '#212121', base_width, 0.6, 3
+
+        ax.plot([lon0, lon1], [lat0, lat1], color=color,
+                linewidth=width, alpha=alpha, zorder=zorder,
+                solid_capstyle='round')
+
+    for link in future_network.links.index:
+        bus0 = future_network.links.loc[link, 'bus0']
+        bus1 = future_network.links.loc[link, 'bus1']
+        if bus0 in bus_latlon and bus1 in bus_latlon:
+            lat0, lon0 = bus_latlon[bus0]
+            lat1, lon1 = bus_latlon[bus1]
+            ax.plot([lon0, lon1], [lat0, lat1], color='#9E9E9E',
+                    linewidth=0.4, linestyle='--', alpha=0.3, zorder=2)
+
+    for bus, (lat, lon) in bus_latlon.items():
+        if bus.startswith('EXT_'):
+            ax.plot(lon, lat, '^', color='#FF5722', markersize=3,
+                    markeredgecolor='white', markeredgewidth=0.2,
+                    alpha=0.5, zorder=5)
+        elif bus in new_buses:
+            ax.plot(lon, lat, 's', color='#1565C0', markersize=3.5,
+                    markeredgecolor='white', markeredgewidth=0.3, zorder=6)
+        else:
+            ax.plot(lon, lat, 's', color='#212121', markersize=3.5,
+                    markeredgecolor='white', markeredgewidth=0.3, zorder=5)
+
+    legend_elements = [
+        mlines.Line2D([], [], color='#212121', lw=1.5, alpha=0.6,
+                      label='Existing line'),
+        mlines.Line2D([], [], color='#2E7D32', lw=2.5,
+                      label='New or upgraded line'),
+        mlines.Line2D([], [], marker='s', color='w',
+                      markerfacecolor='#1565C0', markersize=6,
+                      markeredgecolor='white', markeredgewidth=0.3,
+                      lw=0, label='New bus'),
+    ]
+    ax.legend(handles=legend_elements, loc='lower left', fontsize=8,
+              framealpha=0.95, edgecolor='#CCCCCC')
+
+    ax.set_title('Grid changes — current → future',
+                 fontsize=12, fontweight='bold', pad=10)
+    ax.set_xlabel('Longitude', fontsize=9)
+    ax.set_ylabel('Latitude', fontsize=9)
+    ax.tick_params(labelsize=8)
+
+    output_path = Path(output_path)
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    fig.tight_layout()
+    fig.savefig(output_path, dpi=200, bbox_inches='tight', facecolor='white')
+    plt.close(fig)
+    print(f"  changed lines: {len(changed_lines)} of {len(fut_lines)}")
+    print(f"  new buses: {len(new_buses)}")
+    print(f"  Saved: {output_path.relative_to(BASE_DIR)}")
+
+
+# --------------------------------------------------------------------------
 # MAIN
 # --------------------------------------------------------------------------
 
@@ -773,6 +901,12 @@ if __name__ == "__main__":
         plot_network_map(future_network, buses_df, HYDRO_CSV, HYDRO_SHP,
                          KOMMUNE_CSV, KOMMUNE_SHP,
                          name_suffix="_future", include_zoom=False)
+
+        plot_grid_change_map(
+            network, future_network, buses_df,
+            KOMMUNE_CSV, KOMMUNE_SHP,
+            output_path=BASE_DIR / "scripts" / "telemark_grid_change_map.png",
+        )
     else:
         print(f"\nSkipping future grid plot — {FUTURE_NETWORK_DIR} not found. "
               f"Run TelemarkStatnettFutureGrid.py first.")
