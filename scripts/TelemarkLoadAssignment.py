@@ -753,8 +753,6 @@ def export_interactive_maps(network, name_suffix=""):
     )
 
     for label, bus_sz, line_w, link_w, fname in [
-        ("overview", 0.6, line_widths_overview, 0.4,
-         f"telemark_interactive_overview{name_suffix}.html"),
         ("detail", 0.2, line_widths_detail, 0.1,
          f"telemark_interactive_detail{name_suffix}.html"),
     ]:
