@@ -285,11 +285,13 @@ def upgrade_statnett_future_grid(network):
     )
     print("  Added link TR_Reskjem_420_132 (400 MVA)")
 
-    # 132 kV line Reskjem_132 - TINNESGATA, standard params from
-    # TelemarkNetworkTopology.LINE_PARAMS (132 kV: 280 MVA)
-    LINE_132_R_PER_KM = 0.067
-    LINE_132_X_PER_KM = 0.340
-    LINE_132_S_NOM = 280.0
+    # 132 kV line Reskjem_132 - TINNESGATA, params taken from
+    # TelemarkNetworkTopology.LINE_PARAMS (132 kV) so the 3x regional-
+    # impedance calibration there flows through here too.
+    from TelemarkNetworkTopology import LINE_PARAMS
+    LINE_132_R_PER_KM = LINE_PARAMS[132]['r_per_km']
+    LINE_132_X_PER_KM = LINE_PARAMS[132]['x_per_km']
+    LINE_132_S_NOM = LINE_PARAMS[132]['s_nom']
     x0, y0 = network.buses.loc['Reskjem_132', ['x', 'y']]
     x1, y1 = network.buses.loc['TINNESGATA', ['x', 'y']]
     length_km = math.hypot(x1 - x0, y1 - y0) / 1000.0
@@ -368,16 +370,48 @@ def upgrade_grenland_420kv_corridor(network):
     print(f"  Added 420 kV line: Arendal_Bamble_420_future_parallel  "
           f"({length_km:.1f} km)")
 
-    # --- Porsgrunn 420/300 transformer link ---
-    # Porsgrunn_300 keeps the `Porsgrunn - Herøya` 300 kV line, so a
-    # transformer is needed to tie it into the new 420 kV bus.
-    print("\n-- Add Porsgrunn 420/300 transformer --")
+    # --- Inner Grenland 300 kV cables → 420 kV ---
+    # `Porsgrunn - Herøya` and `Heroy_Heroya3_cable` are the last 300 kV
+    # lines left in the Grenland area after the upstream corridor upgrade.
+    # Statnett hasn't published an explicit plan to upgrade them, but it
+    # is the only physically consistent assumption — once everything else
+    # in the area is at 420 kV, leaving these two short cables at 300 kV
+    # makes little operational sense.
+    print("\n-- Upgrade inner Grenland 300 kV cables to 420 kV --")
+    flip_bus_voltage(network, 'Herøy_300', 420.0)
+    flip_bus_voltage(network, 'Herøya_3_300', 420.0)
+    upgrade_line_to_420(network, 'Porsgrunn - Herøya',
+                        new_bus0='Porsgrunn_420', new_bus1='Herøy_300')
+    upgrade_line_to_420(network, 'Heroy_Heroya3_cable')
+
+    # --- Collapse Porsgrunn 300 kV bus into a direct 420/132 transformer ---
+    # After moving Porsgrunn-Herøya up to 420 kV, Porsgrunn_300 has no
+    # 300 kV lines connected — leaving a chained 420/300/132 transformer
+    # path with nothing in between. Replace with a single 420/132 link at
+    # the same capacity as the original 300/132 transformer.
+    print("\n-- Collapse Porsgrunn 300 kV bus → direct 420/132 transformer --")
+    pg_capacity = network.links.at['TR_Porsgrunn_300_132', 'p_nom']
+    network.remove("Link", "TR_Porsgrunn_300_132")
+    network.remove("Bus", "Porsgrunn_300")
     network.add(
-        "Link", "TR_Porsgrunn_420_300",
-        bus0="Porsgrunn_420", bus1="Porsgrunn_300",
-        p_nom=1000.0, p_min_pu=-1.0, efficiency=1.0,
+        "Link", "TR_Porsgrunn_420_132",
+        bus0="Porsgrunn_420", bus1="Porsgrunn_132",
+        p_nom=pg_capacity, p_min_pu=-1.0, efficiency=1.0,
     )
-    print("  Added link TR_Porsgrunn_420_300 (1000 MVA)")
+    print(f"  Removed: TR_Porsgrunn_300_132, Bus Porsgrunn_300")
+    print(f"  Added: TR_Porsgrunn_420_132 ({pg_capacity:.0f} MVA)")
+
+    # --- Rename Herøya_3 transformer for consistency ---
+    # Herøya_3_300 is now at 420 kV (with the 420 kV Heroy_Heroya3 cable
+    # connected), so the transformer name is stale. Same physics, new name.
+    heroya3_cap = network.links.at['TR_Herøya_3_300_132', 'p_nom']
+    network.remove("Link", "TR_Herøya_3_300_132")
+    network.add(
+        "Link", "TR_Herøya_3_420_132",
+        bus0="Herøya_3_300", bus1="Herøya_3_132",
+        p_nom=heroya3_cap, p_min_pu=-1.0, efficiency=1.0,
+    )
+    print(f"  Renamed: TR_Herøya_3_300_132 → TR_Herøya_3_420_132 ({heroya3_cap:.0f} MVA)")
 
 
 # --------------------------------------------------------------------------

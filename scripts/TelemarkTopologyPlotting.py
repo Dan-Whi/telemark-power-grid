@@ -352,7 +352,7 @@ def plot_network_map(network, buses_df, hydro_csv_path, hydro_shp_path,
         'Rød', 'Porsgrunn', 'Bamble', 'Grenland', 'Tokke', 'Vinje',
         'Songa', 'Kjela', 'Rjukan', 'Vemorktoppen', 'Flatin', 'Hauen',
         'Nordagutu', 'Eidsborg', 'Hjartdøla', 'Einangsmoen',
-        'Herøy', 'Herøya_1', 'Herøya_2a', 'Herøya_2b', 'Herøya_3', 'Knardalstrand', 'Roligheten',
+        'Herøy', 'Herøya_1', 'Herøya_2', 'Herøya_3', 'Herøya_4', 'Knardalstrand', 'Roligheten',
         'Brevik', 'Sørtveit', 'TINNESGATA', 'Gromstul', 'Såheim', 'Frøystul',
         'Hydro_Rjukan_Næringspark', 'Mår', 'Kolltveit', 'Kviteseid', 'Osen', 'Åmdal',
     ]
@@ -511,11 +511,13 @@ def plot_network_map(network, buses_df, hydro_csv_path, hydro_shp_path,
 
     # Line labels along cables
     heroya_cables = [
-        'Knardalstrand_Heroya2a_line_1', 'Knardalstrand_Heroya2a_line_2',
-        'Knardalstrand_Heroya2b_line_1', 'Knardalstrand_Heroya2b_line_2',
-        'Knardalstrand_Roligheten_cable', 'Roligheten_Heroya2a_cable',
-        'Knardalstrand_Heroya1_cable', 'Heroy_Heroya1_cable',
-        'Heroy_Heroya3_cable',
+        'Knardalstrand_Heroya2_line_1', 'Knardalstrand_Heroya2_line_2',
+        'Knardalstrand_Heroya2_line_3', 'Knardalstrand_Heroya2_line_4',
+        'Knardalstrand_Roligheten_cable', 'Roligheten_Heroya4_cable',
+        'Knardalstrand_Heroya1_cable',
+        'Heroy_Heroya3_cable', 'Heroy_Heroya3_132_cable',
+        'Heroya3_Heroya1_cable',
+        'Heroya3_Heroya4_cable_1', 'Heroya3_Heroya4_cable_2',
     ]
     for line in network_lines:
         if line['name'] in heroya_cables:

@@ -13,7 +13,7 @@ Input:  telemark_pypsa_export/ (from TelemarkNetworkTopology.py)
 Output: telemark_loaded_network/ (PyPSA network with loads)
 
 Load distribution:
-  - Industry in Porsgrunn  -> Herøya_1/2a/2b_132 (Herøya industrial area)
+  - Industry in Porsgrunn  -> Herøya_1/2/3/4 (Herøya industrial area)
   - Industry in Bamble     -> split 50/50 RØNNINGEN + Brevik
   - Households & business  -> distributed across remaining buses in kommune
 
@@ -95,9 +95,13 @@ GROUP_MAP = {
 
 # Industry loads that go to specific buses instead of being distributed
 INDUSTRY_BUS_OVERRIDES = {
-    4001: {  # Porsgrunn — distributed across Herøya/Roligheten island buses
-        'buses': ['Herøya_3_300', 'Herøya_2a_132', 'Roligheten_132', 'Herøya_2b_132', 'Herøya_1_132'],
-        'shares': [0.30, 0.20, 0.20, 0.15, 0.15],  # proportional to station size/capacity
+    4001: {  # Porsgrunn — distributed across the four Herøya stations + Roligheten
+        # Shares aligned with Herøya Nett's description (May 2026): Herøya_3
+        # is the central node through which 95 % of the peninsula is fed today;
+        # Herøya_2 (FOII, legacy magnesium) is mostly retired; Herøya_1 (Yara
+        # acid/fertilizer) and Herøya_4 (ammonia) are the active operating sites.
+        'buses':  ['Herøya_3_132', 'Herøya_1_132', 'Herøya_4_132', 'Roligheten_132', 'Herøya_2_132'],
+        'shares': [0.35,           0.25,           0.20,           0.15,             0.05],
     },
     4012: {  # Bamble
         'buses': ['RØNNINGEN_TRANSFORMATORSTASJON', 'Brevik'],

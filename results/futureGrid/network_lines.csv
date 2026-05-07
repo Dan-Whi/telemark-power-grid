@@ -1,5 +1,5 @@
 line,bus0,bus1,s_nom
-Porsgrunn - Herøya,Porsgrunn_300,Herøy_300,1000.0
+Porsgrunn - Herøya,Porsgrunn_420,Herøy_300,1500.0
 Rjukan - Sylling,Rjukan_420,EXT_Sylling,1500.0
 Arendal - Bamble,EXT_Arendal,Bamble,1500.0
 Tokke - T_Flatin (Rød),Tokke_420,Flatin,1500.0
@@ -43,7 +43,7 @@ Rød - Sørtveit,Rød_132,Sørtveit_132,280.0
 Klyve - Hauen,Klyve,Hauen,280.0
 Eika - Hogga,Lunde_Telemark_66_kV,Eika_66_kV,100.0
 Moflata - Skotfoss,Skotfoss,Moflata,280.0
-Knardalstrand - Rafnes,Knardalstrand_132,RØNNINGEN_TRANSFORMATORSTASJON,280.0
+Bolvik - Rafnes del 2,Grenland_132,RØNNINGEN_TRANSFORMATORSTASJON,280.0
 Svelgfoss - Rød,TINNESGATA,Rød_132,280.0
 Frogner - Meen,Frogner,Hauen,280.0
 Hovholt - Brevik 2,Hovholt_132,Brevik,280.0
@@ -79,14 +79,17 @@ SKRIMSDALEN_EXT_Bjorgedalen_manual,SKRIMSDALEN,EXT_Bjørgedalen,280.0
 Opdalen_Sørtveit_cable,Opdalen,Sørtveit_132,280.0
 Bamble_Porsgrunn_300,Bamble,Porsgrunn_420,1500.0
 Rod_Tveiten_300,Rød_420,EXT_Tveiten,1500.0
-Heroy_Heroya3_cable,Herøy_300,Herøya_3_300,1000.0
-Heroy_Heroya1_cable,Herøy_132,Herøya_1_132,280.0
-Knardalstrand_Heroya2a_line_1,Knardalstrand_132,Herøya_2a_132,280.0
-Knardalstrand_Heroya2a_line_2,Knardalstrand_132,Herøya_2a_132,280.0
-Knardalstrand_Heroya2b_line_1,Knardalstrand_132,Herøya_2b_132,280.0
-Knardalstrand_Heroya2b_line_2,Knardalstrand_132,Herøya_2b_132,280.0
+Heroy_Heroya3_cable,Herøy_300,Herøya_3_300,1500.0
+Heroy_Heroya3_132_cable,Herøy_132,Herøya_3_132,280.0
+Heroya3_Heroya1_cable,Herøya_3_132,Herøya_1_132,280.0
+Heroya3_Heroya4_cable_1,Herøya_3_132,Herøya_4_132,280.0
+Heroya3_Heroya4_cable_2,Herøya_3_132,Herøya_4_132,280.0
+Knardalstrand_Heroya2_line_1,Knardalstrand_132,Herøya_2_132,280.0
+Knardalstrand_Heroya2_line_2,Knardalstrand_132,Herøya_2_132,280.0
+Knardalstrand_Heroya2_line_3,Knardalstrand_132,Herøya_2_132,280.0
+Knardalstrand_Heroya2_line_4,Knardalstrand_132,Herøya_2_132,280.0
 Knardalstrand_Roligheten_cable,Knardalstrand_132,Roligheten_132,280.0
-Roligheten_Heroya2a_cable,Roligheten_132,Herøya_2a_132,280.0
+Roligheten_Heroya4_cable,Roligheten_132,Herøya_4_132,280.0
 Knardalstrand_Heroya1_cable,Knardalstrand_132,Herøya_1_132,280.0
 Brevik_24kV_cable,Brevik_24kV,Brevik,100.0
 Saheim_Hydro_Rjukan_line,Såheim_132,Hydro_Rjukan_Næringspark,280.0

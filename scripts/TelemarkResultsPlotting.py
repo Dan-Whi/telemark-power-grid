@@ -10,17 +10,17 @@ Author: Daniel James Whiting
 Date: 2026
 """
 
+import csv
+import math
 import os
+import re
+import struct
 from pathlib import Path
 
+import matplotlib.dates as mdates
+import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
-import matplotlib.pyplot as plt
-import matplotlib.dates as mdates
-
-import math
-import struct
-import re
 from matplotlib.patches import FancyArrowPatch
 
 BASE_DIR = Path.home() / "Documents" / "MasterThesis" / "Telemark_Model"
@@ -512,7 +512,7 @@ def plot_grenland_line_loading(scenario_name, snapshot_idx=0,
     # Bus markers and labels
     major_stations = [
         'Rød', 'Gromstul', 'Porsgrunn', 'Grenland', 'Bamble',
-        'Herøy', 'Herøya_1', 'Herøya_2a', 'Herøya_2b', 'Herøya_3',
+        'Herøy', 'Herøya_1', 'Herøya_2', 'Herøya_3', 'Herøya_4',
         'Knardalstrand', 'Roligheten', 'Brevik', 'Sørtveit',
         'Hovholt', 'Nordagutu', 'Hauen',
     ]

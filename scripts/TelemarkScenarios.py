@@ -10,7 +10,7 @@ scenario variants for analysis.
 Scenarios:
   1. Base case      — Current 2024 demand, existing generation
   2. Increased demand — Scaled industry + Google datacenter
-  3. Co-located SMRs — Increased demand + 2x 300MW SMRs
+  3. Co-located SMRs — Increased demand + 3x 300MW SMRs (staggered outages)
   4. Large nuclear   — Increased demand + 1x 1000MW plant
 
 Input:  telemark_loaded_network/ (from TelemarkLoadAssignment.py)
@@ -64,38 +64,51 @@ DATACENTER_MW = DATACENTER_FULL_CAPACITY_MW * DATACENTER_CAPACITY_FACTOR  # 672 
 
 # - SMR (Small Modular Reactor)
 SMR_CAPACITY_MW = 300.0
-SMR_HEROYA_BUS = 'Herøya_1_132'        # Co-located with Porsgrunn industry
-SMR_DATACENTER_BUS = 'Gromstul_132'    # Co-located with datacenter
+SMR_HEROYA_BUS     = 'Herøya_3_132'                  # Co-located with Porsgrunn industry (central node, 95 % feed)
+SMR_DATACENTER_BUS = 'Gromstul_132'                  # Co-located with Google datacenter
+SMR_BAMBLE_BUS     = 'RØNNINGEN_TRANSFORMATORSTASJON' # Co-located with Bamble industry
 
 # - Large conventional nuclear
 LARGE_NUCLEAR_MW = 1000.0
 LARGE_NUCLEAR_BUS = 'Rød_420'          # Connected to 420 kV transmission hub
 
 # - Nuclear availability / planned outage
-# Plants run at 100% except for one annual refueling/maintenance outage
-# scheduled in spring (low-demand period). ~35 days → ~90% capacity factor.
-# Matches EnergyPLAN model assumption (90% availability).
-NUCLEAR_OUTAGE_START = "2024-06-01"    # Start of planned outage (lowest demand period)
-NUCLEAR_OUTAGE_END   = "2024-07-05"    # End of planned outage (~35 days → ~90% CF)
+# Plants run at 100% except for an annual refueling/maintenance outage.
+# Scenario 4 (large nuclear): single 35-day outage in early summer (~90% CF).
+# Scenario 3 (SMRs): three staggered 25-day outages so only one of the three
+# units is offline at a time. Each unit's window is the lowest 25-day rolling
+# load window for its relevant region in 2024 (subject to non-overlap):
+#   - Datacenter : Jun 01 – Jun 25  (lowest non-overlapping Telemark/Grenland
+#                                    total-load window — datacenter load is flat,
+#                                    so system-wide demand is the relevant metric)
+#   - Herøya     : Jun 27 – Jul 22  (Porsgrunn industry annual minimum)
+#   - Bamble     : Aug 28 – Sep 22  (Bamble industry annual minimum)
+NUCLEAR_OUTAGE_START = "2024-06-01"    # Default (large nuclear) start
+NUCLEAR_OUTAGE_END   = "2024-07-05"    # Default (large nuclear) end (~35 days → ~90% CF)
+
+SMR_OUTAGE_DATACENTER = ("2024-06-01", "2024-06-25")
+SMR_OUTAGE_HEROYA     = ("2024-06-27", "2024-07-22")
+SMR_OUTAGE_BAMBLE     = ("2024-08-28", "2024-09-22")
 
 
 # --------------------------------------------------------------------------
 # NUCLEAR AVAILABILITY HELPER
 # --------------------------------------------------------------------------
 
-def nuclear_availability(snapshots):
+def nuclear_availability(snapshots, start=NUCLEAR_OUTAGE_START,
+                         end=NUCLEAR_OUTAGE_END, label="Nuclear"):
     """
     Return a p_max_pu Series (indexed by snapshots) for a nuclear generator.
-    Plant runs at 1.0 except during the annual planned maintenance outage
-    (NUCLEAR_OUTAGE_START to NUCLEAR_OUTAGE_END), where it is set to 0.0.
+    Plant runs at 1.0 except during the planned maintenance outage
+    (start to end, inclusive), where it is set to 0.0.
     """
     profile = pd.Series(1.0, index=snapshots)
-    outage = (snapshots >= NUCLEAR_OUTAGE_START) & (snapshots <= NUCLEAR_OUTAGE_END)
+    outage = (snapshots >= start) & (snapshots <= end)
     profile[outage] = 0.0
     outage_days = outage.sum() / 24
     cf = profile.mean() * 100
-    print(f"  Nuclear availability: {cf:.1f}% CF ({outage_days:.0f}-day outage "
-          f"{NUCLEAR_OUTAGE_START} to {NUCLEAR_OUTAGE_END})")
+    print(f"  {label} availability: {cf:.1f}% CF "
+          f"({outage_days:.0f}-day outage {start} to {end})")
     return profile
 
 
@@ -214,8 +227,11 @@ def create_smr_scenario(network):
     """
     Co-located SMRs scenario:
       - Same increased demand as Scenario 2
-      - 300 MW SMR at Herøya (co-located with Porsgrunn industry)
-      - 300 MW SMR at Rød (co-located with Google datacenter)
+      - 300 MW SMR at Herøya     (co-located with Porsgrunn industry)
+      - 300 MW SMR at Gromstul   (co-located with Google datacenter)
+      - 300 MW SMR at Rønningen  (co-located with Bamble industry)
+      - Outages staggered so only one unit is offline at a time, each
+        aligned with its host area's lowest 25-day load window in 2024.
     """
     print("\n" + "=" * 60)
     print("SCENARIO 3: CO-LOCATED SMRs")
@@ -225,29 +241,23 @@ def create_smr_scenario(network):
     n = create_increased_demand_scenario(network)
     print()  # spacing after demand output
 
-    avail = nuclear_availability(n.snapshots)
+    smr_units = [
+        ("NUCLEAR_SMR_Herøya",     SMR_HEROYA_BUS,     SMR_OUTAGE_HEROYA,     "SMR Herøya"),
+        ("NUCLEAR_SMR_Datacenter", SMR_DATACENTER_BUS, SMR_OUTAGE_DATACENTER, "SMR Datacenter"),
+        ("NUCLEAR_SMR_Bamble",     SMR_BAMBLE_BUS,     SMR_OUTAGE_BAMBLE,     "SMR Bamble"),
+    ]
+    for name, bus, (start, end), label in smr_units:
+        n.add("Generator",
+              name,
+              bus=bus,
+              p_nom=SMR_CAPACITY_MW,
+              carrier="nuclear",
+              marginal_cost=9.00)
+        n.generators_t.p_max_pu[name] = nuclear_availability(
+            n.snapshots, start=start, end=end, label=label)
+        print(f"  SMR at {bus}: {SMR_CAPACITY_MW:.0f} MW")
 
-    # --- SMR at Herøya ---
-    n.add("Generator",
-          "NUCLEAR_SMR_Herøya",
-          bus=SMR_HEROYA_BUS,
-          p_nom=SMR_CAPACITY_MW,
-          carrier="nuclear",
-          marginal_cost=9.00)
-    n.generators_t.p_max_pu["NUCLEAR_SMR_Herøya"] = avail
-    print(f"  SMR at {SMR_HEROYA_BUS}: {SMR_CAPACITY_MW:.0f} MW")
-
-    # --- SMR at datacenter ---
-    n.add("Generator",
-          "NUCLEAR_SMR_Datacenter",
-          bus=SMR_DATACENTER_BUS,
-          p_nom=SMR_CAPACITY_MW,
-          carrier="nuclear",
-          marginal_cost=9.00)
-    n.generators_t.p_max_pu["NUCLEAR_SMR_Datacenter"] = avail
-    print(f"  SMR at {SMR_DATACENTER_BUS}: {SMR_CAPACITY_MW:.0f} MW")
-
-    total_nuclear = SMR_CAPACITY_MW * 2
+    total_nuclear = SMR_CAPACITY_MW * len(smr_units)
     print(f"\n  Total nuclear capacity: {total_nuclear:.0f} MW")
     print(f"  Total generation capacity: {n.generators['p_nom'].sum():.0f} MW")
 

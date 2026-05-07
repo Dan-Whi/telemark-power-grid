@@ -132,5 +132,6 @@ GRID_EXT_Bjørgedalen,EXT_Bjørgedalen,280.0,-1.0,external_grid,50.0
 GRID_EXT_Skollenborg,EXT_Skollenborg,280.0,-1.0,external_grid,50.0
 GRID_EXT_S_132_HOLTANE,EXT_S_132_HOLTANE,280.0,-1.0,external_grid,50.0
 GRID_EXT_Tveiten,EXT_Tveiten,1000.0,-1.0,external_grid,50.0
-NUCLEAR_SMR_Herøya,Herøya_1_132,300.0,0.0,nuclear,9.0
+NUCLEAR_SMR_Herøya,Herøya_3_132,300.0,0.0,nuclear,9.0
 NUCLEAR_SMR_Datacenter,Gromstul_132,300.0,0.0,nuclear,9.0
+NUCLEAR_SMR_Bamble,RØNNINGEN_TRANSFORMATORSTASJON,300.0,0.0,nuclear,9.0
