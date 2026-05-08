@@ -2106,6 +2106,44 @@ def build_network(buses_df, transmission_lines, regional_lines,
     # ------------------------------------------------------------------
     add_external_grid_connections(network, bus_registry)
 
+    # ------------------------------------------------------------------
+    # 10. Cap Herøya peninsula 132 kV reserve cables at 10 % utilisation
+    # ------------------------------------------------------------------
+    # Per Herøya nett (grid operator): 95 % of peninsula consumption is
+    # supplied via the 300 kV (future 420 kV) corridor from Porsgrunn
+    # -> Herøy -> Herøya 3, where the Herøya 3 transformer steps down
+    # to 132 kV and distributes internally to Herøya 1 / 4 and onward.
+    # The remaining 5 % comes from Knardalstrand for Heroya 2 (old
+    # magnesium plant) and Roligheten/Heroya 1 reserve.
+    # DC OPF dispatches all in-service cables in parallel and cannot
+    # model this operational reserve practice directly, so we cap the
+    # four peninsula-entry 132 kV cables that the operator describes
+    # as backup / reserve at s_max_pu = 0.10 (28 MW each):
+    #   - Porsgrunn -> Muffehus (the Porsgrunn-side 132 kV entry)
+    #   - Heroy <-> Herøya 3 (132 kV series with above)
+    #   - KE6 = Knardalstrand -> Herøya 1 (operator: backup; normal
+    #          supply for Herøya 1 is from Herøya 3 internal cable)
+    #   - Knardalstrand -> Roligheten (operator: Roligheten primary
+    #          supply is from Herøya 4 via the inter-peninsula cable;
+    #          Knardalstrand path is reserve)
+    # The 4 Knardalstrand -> Herøya 2 lines are not capped — Herøya 2
+    # is a dead-end industrial bus (small residual load from the
+    # closed magnesium plant), so the lines can only carry Herøya 2's
+    # own load and cannot serve as transit. The Klyve <-> Knardalstrand
+    # and Bolvik <-> Knardalstrand 132 kV cables are likewise untouched
+    # — they are part of the regional 132 kV ring serving the broader
+    # Skien-Grenland area, not peninsula-entry cables.
+    PENINSULA_132KV_BACKUP_CABLES = [
+        'Porsgrunn - Muffehus(Herøy)',
+        'Heroy_Heroya3_132_cable',
+        'Knardalstrand_Heroya1_cable',
+        'Knardalstrand_Roligheten_cable',
+    ]
+    for cable in PENINSULA_132KV_BACKUP_CABLES:
+        if cable in network.lines.index:
+            network.lines.at[cable, 's_max_pu'] = 0.10
+            print(f"  Capped {cable}: s_max_pu = 0.10 (peninsula reserve cable)")
+
     return network, buses_df, all_lines, bus_registry
 
 
