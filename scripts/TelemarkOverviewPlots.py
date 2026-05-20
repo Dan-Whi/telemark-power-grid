@@ -155,10 +155,115 @@ def plot_hydro_distribution(out_path: Path) -> None:
               labelspacing=1.8, borderpad=1.3, handletextpad=1.2)
 
     ax.set_title(
-        f'Hydro power distribution in Telemark '
-        f'({len(plants)} plants, {caps.sum():.0f} MW total)',
+        'Hydro power distribution in Telemark',
         fontsize=12, fontweight='bold', pad=10,
     )
+    ax.set_xlabel('Longitude', fontsize=9)
+    ax.set_ylabel('Latitude', fontsize=9)
+    ax.tick_params(labelsize=8)
+
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    fig.tight_layout()
+    fig.savefig(out_path, dpi=200, bbox_inches='tight', facecolor='white')
+    plt.close(fig)
+    print(f"  saved → {out_path.relative_to(BASE_DIR)}")
+
+
+BUSES_CSV = BASE_DIR / "telemark_pypsa_export" / "buses.csv"
+
+NUCLEAR_SCENARIOS = {
+    "large": {
+        "title":    "Large nuclear plant location in Telemark",
+        "outfile":  "telemark_nuclear_large.png",
+        "sites": [
+            {"label": "Large nuclear (Rød)", "bus": "Rød_420", "capacity_mw": 1000.0},
+        ],
+    },
+    "smr": {
+        "title":    "Co-located SMR locations in Telemark",
+        "outfile":  "telemark_nuclear_smr.png",
+        "sites": [
+            {"label": "SMR Herøya",     "bus": "Herøya_3_132",                   "capacity_mw": 300.0},
+            {"label": "SMR Datacenter", "bus": "Gromstul_132",                   "capacity_mw": 300.0},
+            {"label": "SMR Bamble",     "bus": "RØNNINGEN_TRANSFORMATORSTASJON", "capacity_mw": 300.0},
+        ],
+    },
+}
+
+
+def load_nuclear_sites(scenario_key: str):
+    """Return nuclear sites for a scenario with lat/lon resolved from buses.csv."""
+    buses = pd.read_csv(BUSES_CSV)
+    bus_xy = {row["name"]: (row["x"], row["y"]) for _, row in buses.iterrows()}
+
+    sites = []
+    for s in NUCLEAR_SCENARIOS[scenario_key]["sites"]:
+        x, y = bus_xy[s["bus"]]
+        lat, lon = utm33_to_latlon(x, y)
+        sites.append({**s, "lat": lat, "lon": lon})
+    return sites
+
+
+def plot_nuclear_distribution(scenario_key: str, out_path: Path) -> None:
+    cfg = NUCLEAR_SCENARIOS[scenario_key]
+    sites = load_nuclear_sites(scenario_key)
+    hydro_plants = load_telemark_hydro_plants()
+    kommune_polys = load_kommune_polys()
+
+    size_scale = 2.0  # match hydro plot
+
+    fig, ax = plt.subplots(figsize=(9, 10))
+    ax.set_facecolor('#FAFAFA')
+
+    mean_lat = float(np.mean([np.mean(km['lats']) for km in kommune_polys]))
+    ax.set_aspect(1.0 / np.cos(np.deg2rad(mean_lat)))
+
+    for km in kommune_polys:
+        ax.fill(km['lons'], km['lats'],
+                color='#ECECEC', edgecolor='#B0B0B0',
+                linewidth=0.6, zorder=1)
+        ax.text(np.mean(km['lons']), np.mean(km['lats']), km['name'],
+                fontsize=6, ha='center', va='center',
+                color='#8A8A8A', fontstyle='italic', zorder=2)
+
+    h_caps = np.array([p['capacity_mw'] for p in hydro_plants])
+    h_lats = np.array([p['lat'] for p in hydro_plants])
+    h_lons = np.array([p['lon'] for p in hydro_plants])
+    ax.scatter(h_lons, h_lats, s=size_scale * h_caps,
+               facecolor='#6AB0D6', edgecolor='#1F4E79',
+               linewidth=0.6, alpha=0.45, zorder=3)
+
+    n_caps = np.array([s['capacity_mw'] for s in sites])
+    n_lats = np.array([s['lat'] for s in sites])
+    n_lons = np.array([s['lon'] for s in sites])
+    ax.scatter(n_lons, n_lats, s=size_scale * n_caps,
+               facecolor='#B19CD9', edgecolor='#4B2A82',
+               linewidth=0.8, alpha=0.9, zorder=5)
+
+    legend_caps = [300, 1000]
+    nuclear_handles = [
+        mlines.Line2D([], [], linestyle='',
+                      marker='o', markersize=np.sqrt(size_scale * c),
+                      markerfacecolor='#B19CD9',
+                      markeredgecolor='#4B2A82',
+                      markeredgewidth=0.8, alpha=0.9,
+                      label=f'{c} MW (nuclear)')
+        for c in legend_caps
+    ]
+    hydro_handle = mlines.Line2D(
+        [], [], linestyle='', marker='o',
+        markersize=np.sqrt(size_scale * 200),
+        markerfacecolor='#6AB0D6', markeredgecolor='#1F4E79',
+        markeredgewidth=0.6, alpha=0.45,
+        label='Hydro (e.g. 200 MW)',
+    )
+    ax.legend(handles=[hydro_handle] + nuclear_handles,
+              title='Installed capacity',
+              loc='lower left', frameon=True, framealpha=0.95,
+              edgecolor='#CCCCCC', fontsize=11, title_fontsize=12,
+              labelspacing=3.2, borderpad=1.4, handletextpad=1.2)
+
+    ax.set_title(cfg["title"], fontsize=12, fontweight='bold', pad=10)
     ax.set_xlabel('Longitude', fontsize=9)
     ax.set_ylabel('Latitude', fontsize=9)
     ax.tick_params(labelsize=8)
@@ -313,6 +418,12 @@ def plot_consumption_pies(out_path: Path) -> None:
 def main() -> None:
     print("=== Telemark hydro distribution ===")
     plot_hydro_distribution(OUT_DIR / "telemark_hydro_distribution.png")
+
+    print("\n=== Telemark nuclear distribution (large) ===")
+    plot_nuclear_distribution("large", OUT_DIR / NUCLEAR_SCENARIOS["large"]["outfile"])
+
+    print("\n=== Telemark nuclear distribution (SMR) ===")
+    plot_nuclear_distribution("smr", OUT_DIR / NUCLEAR_SCENARIOS["smr"]["outfile"])
 
     print("\n=== Telemark consumption pies (2024) ===")
     plot_consumption_pies(OUT_DIR / "telemark_consumption_pies_2024.png")

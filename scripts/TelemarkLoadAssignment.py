@@ -14,7 +14,7 @@ Output: telemark_loaded_network/ (PyPSA network with loads)
 
 Load distribution:
   - Industry in Porsgrunn  -> Herøya_1/2/3/4 (Herøya industrial area)
-  - Industry in Bamble     -> split 50/50 RØNNINGEN + Brevik
+  - Industry in Bamble     -> RØNNINGEN (Frier Vest area)
   - Households & business  -> distributed across remaining buses in kommune
 
 Author: Daniel James Whiting
@@ -103,9 +103,11 @@ INDUSTRY_BUS_OVERRIDES = {
         'buses':  ['Herøya_3_132', 'Herøya_1_132', 'Herøya_4_132', 'Roligheten_132', 'Herøya_2_132'],
         'shares': [0.35,           0.25,           0.20,           0.15,             0.05],
     },
-    4012: {  # Bamble
-        'buses': ['RØNNINGEN_TRANSFORMATORSTASJON', 'Brevik'],
-        'shares': [0.5, 0.5],
+    4012: {  # Bamble — all industry at Rønningen (the only Bamble-kommune
+             # substation; closest to Frier Vest where Norconsult projects
+             # all future demand growth). Brevik is in Porsgrunn kommune.
+        'buses': ['RØNNINGEN_TRANSFORMATORSTASJON'],
+        'shares': [1.0],
     },
 }
 

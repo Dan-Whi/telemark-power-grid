@@ -132,6 +132,23 @@ VOLTAGE_COLORS = {
 }
 VOLTAGE_WIDTHS = {420: 2.5, 300: 2.0, 145: 1.5, 132: 1.2, 66: 0.8}
 
+# --------------------------------------------------------------------------
+# THESIS PLOT STANDARDS — uniform figure sizes and font sizes.
+# All topology plots in this file use these constants so the rendered
+# thesis figures share consistent typography.
+# --------------------------------------------------------------------------
+FIGSIZE_FULL_GRID     = (10, 12)   # full-Telemark overview / parallel-offset / change map
+FIGSIZE_ZOOM          = (10, 8)    # area-zoom plots (Grenland, Herøya, Gromstul, Vemork)
+
+FONTSIZE_TITLE        = 16
+FONTSIZE_AXIS_LABEL   = 13
+FONTSIZE_TICK         = 11
+FONTSIZE_LEGEND       = 12
+FONTSIZE_LEGEND_TITLE = 13
+FONTSIZE_KOMMUNE      = 8     # kommune name overlay
+FONTSIZE_STATION      = 8     # bus / station name annotation
+FONTSIZE_HYDRO        = 7     # hydro plant name + MW annotation
+
 
 def get_bus_coords(network, buses_df):
     """Build lat/lon lookup for all buses from the buses DataFrame."""
@@ -300,7 +317,7 @@ def plot_network_map(network, buses_df, hydro_csv_path, hydro_shp_path,
     # PLOT 1: Full overview
     # ========================
     print("Plotting full network overview...")
-    fig, ax = plt.subplots(1, 1, figsize=(14, 16))
+    fig, ax = plt.subplots(1, 1, figsize=FIGSIZE_FULL_GRID)
     ax.set_facecolor('#FAFAFA')
 
     # Kommune boundaries
@@ -308,8 +325,8 @@ def plot_network_map(network, buses_df, hydro_csv_path, hydro_shp_path,
         ax.fill(km['lons'], km['lats'], color='#E8E8E8',
                 edgecolor='#B0B0B0', linewidth=0.5, zorder=1)
         ax.text(np.mean(km['lons']), np.mean(km['lats']), km['name'],
-                fontsize=6, ha='center', va='center', color='#888888',
-                fontstyle='italic', zorder=2)
+                fontsize=FONTSIZE_KOMMUNE, ha='center', va='center',
+                color='#888888', fontstyle='italic', zorder=2)
 
     # Network lines (bus-to-bus straight lines)
     for line in network_lines:
@@ -336,7 +353,7 @@ def plot_network_map(network, buses_df, hydro_csv_path, hydro_shp_path,
         if p['mw'] >= 50:
             ax.annotate(p['name'] + "\n" + str(int(p['mw'])) + " MW",
                         (p['lon'], p['lat']),
-                        fontsize=5.5, fontweight='bold', color='#006064',
+                        fontsize=FONTSIZE_HYDRO, fontweight='bold', color='#006064',
                         textcoords='offset points', xytext=(6, 4), zorder=6)
 
     # Stations (only internal, not EXT_)
@@ -364,7 +381,8 @@ def plot_network_map(network, buses_df, hydro_csv_path, hydro_shp_path,
         if display_name in major_stations and display_name not in labeled:
             labeled.add(display_name)
             ax.annotate(display_name, (lon, lat),
-                        fontsize=6, fontweight='bold', color='#212121',
+                        fontsize=FONTSIZE_STATION, fontweight='bold',
+                        color='#212121',
                         textcoords='offset points', xytext=(5, -6),
                         bbox=dict(boxstyle='round,pad=0.15', facecolor='white',
                                   edgecolor='none', alpha=0.8), zorder=7)
@@ -376,15 +394,16 @@ def plot_network_map(network, buses_df, hydro_csv_path, hydro_shp_path,
                     markeredgecolor='white', markeredgewidth=0.3,
                     alpha=0.6, zorder=5)
 
-    ax.legend(handles=legend_elements, loc='lower left', fontsize=8,
+    ax.legend(handles=legend_elements, loc='lower left',
+              fontsize=FONTSIZE_LEGEND,
               framealpha=0.95, edgecolor='#CCCCCC', title='Legend',
-              title_fontsize=9)
-    ax.set_xlabel('Longitude', fontsize=10)
-    ax.set_ylabel('Latitude', fontsize=10)
+              title_fontsize=FONTSIZE_LEGEND_TITLE)
+    ax.set_xlabel('Longitude', fontsize=FONTSIZE_AXIS_LABEL)
+    ax.set_ylabel('Latitude', fontsize=FONTSIZE_AXIS_LABEL)
     ax.set_title('Telemark Power Grid — Network Topology\n'
                  '420/300 kV transmission + 132/66 kV regional grid',
-                 fontsize=13, fontweight='bold', pad=12)
-    ax.tick_params(labelsize=8)
+                 fontsize=FONTSIZE_TITLE, fontweight='bold', pad=12)
+    ax.tick_params(labelsize=FONTSIZE_TICK)
     ax.set_aspect(1.8)
     plt.tight_layout()
     plt.savefig(str(BASE_DIR / 'scripts' / f'telemark_grid_map{name_suffix}.png'),
@@ -399,7 +418,7 @@ def plot_network_map(network, buses_df, hydro_csv_path, hydro_shp_path,
     # PLOT 2: Grenland zoom
     # ========================
     print("Plotting Grenland area zoom...")
-    fig2, ax2 = plt.subplots(1, 1, figsize=(12, 10))
+    fig2, ax2 = plt.subplots(1, 1, figsize=FIGSIZE_ZOOM)
     ax2.set_facecolor('#FAFAFA')
 
     lat_min, lat_max = 59.0, 59.30
@@ -433,7 +452,8 @@ def plot_network_map(network, buses_df, hydro_csv_path, hydro_shp_path,
                         edgecolors='#006064', linewidths=0.5, alpha=0.8, zorder=4)
             if p['mw'] >= 5:
                 ax2.annotate(p['name'] + " (" + str(int(p['mw'])) + " MW)",
-                             (p['lon'], p['lat']), fontsize=6, color='#006064',
+                             (p['lon'], p['lat']),
+                             fontsize=FONTSIZE_HYDRO, color='#006064',
                              textcoords='offset points', xytext=(5, 4), zorder=6)
 
     # All stations in area
@@ -444,7 +464,7 @@ def plot_network_map(network, buses_df, hydro_csv_path, hydro_shp_path,
                 ax2.plot(lon, lat, '^', color='#FF5722', markersize=6,
                          markeredgecolor='white', markeredgewidth=0.4, zorder=5)
                 ax2.annotate(bus.replace('EXT_', '(ext) '), (lon, lat),
-                             fontsize=5.5, color='#FF5722',
+                             fontsize=FONTSIZE_STATION, color='#FF5722',
                              textcoords='offset points', xytext=(5, -5),
                              zorder=7)
             else:
@@ -454,7 +474,8 @@ def plot_network_map(network, buses_df, hydro_csv_path, hydro_shp_path,
                 if display_name not in labeled_zoom:
                     labeled_zoom.add(display_name)
                     ax2.annotate(display_name, (lon, lat),
-                                 fontsize=6.5, fontweight='bold', color='#333333',
+                                 fontsize=FONTSIZE_STATION, fontweight='bold',
+                                 color='#333333',
                                  textcoords='offset points', xytext=(5, -5),
                                  bbox=dict(boxstyle='round,pad=0.15',
                                            facecolor='white',
@@ -463,14 +484,16 @@ def plot_network_map(network, buses_df, hydro_csv_path, hydro_shp_path,
 
     ax2.set_xlim(lon_min, lon_max)
     ax2.set_ylim(lat_min, lat_max)
-    ax2.set_xlabel('Longitude', fontsize=10)
-    ax2.set_ylabel('Latitude', fontsize=10)
+    ax2.set_xlabel('Longitude', fontsize=FONTSIZE_AXIS_LABEL)
+    ax2.set_ylabel('Latitude', fontsize=FONTSIZE_AXIS_LABEL)
     ax2.set_title('Grenland Area — Detailed View\n'
                   'Porsgrunn / Skien / Bamble',
-                  fontsize=13, fontweight='bold', pad=12)
-    ax2.legend(handles=legend_elements, loc='upper right', fontsize=8,
-               framealpha=0.95, edgecolor='#CCCCCC')
-    ax2.tick_params(labelsize=8)
+                  fontsize=FONTSIZE_TITLE, fontweight='bold', pad=12)
+    ax2.legend(handles=legend_elements, loc='upper right',
+               fontsize=FONTSIZE_LEGEND,
+               framealpha=0.95, edgecolor='#CCCCCC',
+               title='Legend', title_fontsize=FONTSIZE_LEGEND_TITLE)
+    ax2.tick_params(labelsize=FONTSIZE_TICK)
     ax2.set_aspect(1.8)
     plt.tight_layout()
     plt.savefig(str(BASE_DIR / 'scripts' / 'telemark_grid_grenland_zoom.png'),
@@ -482,7 +505,7 @@ def plot_network_map(network, buses_df, hydro_csv_path, hydro_shp_path,
     # PLOT 3: Herøya zoom
     # ========================
     print("Plotting Herøya area zoom...")
-    fig3, ax3 = plt.subplots(1, 1, figsize=(10, 8))
+    fig3, ax3 = plt.subplots(1, 1, figsize=FIGSIZE_ZOOM)
     ax3.set_facecolor('#FAFAFA')
 
     # Tight bounds around Herøya area buses
@@ -538,7 +561,8 @@ def plot_network_map(network, buses_df, hydro_csv_path, hydro_shp_path,
             ax3.scatter(p['lon'], p['lat'], s=size, c='#00ACC1',
                         edgecolors='#006064', linewidths=0.5, alpha=0.8, zorder=4)
             ax3.annotate(p['name'] + " (" + str(int(p['mw'])) + " MW)",
-                         (p['lon'], p['lat']), fontsize=6, color='#006064',
+                         (p['lon'], p['lat']),
+                         fontsize=FONTSIZE_HYDRO, color='#006064',
                          textcoords='offset points', xytext=(5, 4), zorder=6)
 
     # All stations in area — label everything
@@ -549,7 +573,7 @@ def plot_network_map(network, buses_df, hydro_csv_path, hydro_shp_path,
                 ax3.plot(lon, lat, '^', color='#FF5722', markersize=8,
                          markeredgecolor='white', markeredgewidth=0.5, zorder=5)
                 ax3.annotate(bus.replace('EXT_', '(ext) '), (lon, lat),
-                             fontsize=6, color='#FF5722',
+                             fontsize=FONTSIZE_STATION, color='#FF5722',
                              textcoords='offset points', xytext=(6, -6),
                              zorder=7)
             else:
@@ -559,7 +583,8 @@ def plot_network_map(network, buses_df, hydro_csv_path, hydro_shp_path,
                 if display_name not in labeled_heroya:
                     labeled_heroya.add(display_name)
                     ax3.annotate(display_name, (lon, lat),
-                                 fontsize=8, fontweight='bold', color='#212121',
+                                 fontsize=FONTSIZE_STATION, fontweight='bold',
+                                 color='#212121',
                                  textcoords='offset points', xytext=(7, -7),
                                  bbox=dict(boxstyle='round,pad=0.2',
                                            facecolor='white',
@@ -568,14 +593,16 @@ def plot_network_map(network, buses_df, hydro_csv_path, hydro_shp_path,
 
     ax3.set_xlim(lon_min_h, lon_max_h)
     ax3.set_ylim(lat_min_h, lat_max_h)
-    ax3.set_xlabel('Longitude', fontsize=10)
-    ax3.set_ylabel('Latitude', fontsize=10)
+    ax3.set_xlabel('Longitude', fontsize=FONTSIZE_AXIS_LABEL)
+    ax3.set_ylabel('Latitude', fontsize=FONTSIZE_AXIS_LABEL)
     ax3.set_title('Herøya Area — Topology Detail\n'
                   'Knardalstrand / Roligheten / Herøya 1 / Herøya 2a,2b / Herøya 3 / Herøy',
-                  fontsize=13, fontweight='bold', pad=12)
-    ax3.legend(handles=legend_elements, loc='lower left', fontsize=8,
-               framealpha=0.95, edgecolor='#CCCCCC')
-    ax3.tick_params(labelsize=8)
+                  fontsize=FONTSIZE_TITLE, fontweight='bold', pad=12)
+    ax3.legend(handles=legend_elements, loc='lower left',
+               fontsize=FONTSIZE_LEGEND,
+               framealpha=0.95, edgecolor='#CCCCCC',
+               title='Legend', title_fontsize=FONTSIZE_LEGEND_TITLE)
+    ax3.tick_params(labelsize=FONTSIZE_TICK)
     ax3.set_aspect(1.8)
     plt.tight_layout()
     plt.savefig(str(BASE_DIR / 'scripts' / 'telemark_grid_heroya_zoom.png'),
@@ -587,7 +614,7 @@ def plot_network_map(network, buses_df, hydro_csv_path, hydro_shp_path,
     # PLOT 4: Gromstul/Rød zoom
     # ========================
     print("Plotting Gromstul/Rød area zoom...")
-    fig4, ax4 = plt.subplots(1, 1, figsize=(10, 8))
+    fig4, ax4 = plt.subplots(1, 1, figsize=FIGSIZE_ZOOM)
     ax4.set_facecolor('#FAFAFA')
 
     # Bounds around Gromstul and Rød area
@@ -621,7 +648,8 @@ def plot_network_map(network, buses_df, hydro_csv_path, hydro_shp_path,
             ax4.scatter(p['lon'], p['lat'], s=size, c='#00ACC1',
                         edgecolors='#006064', linewidths=0.5, alpha=0.8, zorder=4)
             ax4.annotate(p['name'] + " (" + str(int(p['mw'])) + " MW)",
-                         (p['lon'], p['lat']), fontsize=6, color='#006064',
+                         (p['lon'], p['lat']),
+                         fontsize=FONTSIZE_HYDRO, color='#006064',
                          textcoords='offset points', xytext=(5, 4), zorder=6)
 
     # All stations in area — label everything
@@ -632,7 +660,7 @@ def plot_network_map(network, buses_df, hydro_csv_path, hydro_shp_path,
                 ax4.plot(lon, lat, '^', color='#FF5722', markersize=8,
                          markeredgecolor='white', markeredgewidth=0.5, zorder=5)
                 ax4.annotate(bus.replace('EXT_', '(ext) '), (lon, lat),
-                             fontsize=6, color='#FF5722',
+                             fontsize=FONTSIZE_STATION, color='#FF5722',
                              textcoords='offset points', xytext=(6, -6),
                              zorder=7)
             else:
@@ -642,7 +670,8 @@ def plot_network_map(network, buses_df, hydro_csv_path, hydro_shp_path,
                 if display_name not in labeled_gromstul:
                     labeled_gromstul.add(display_name)
                     ax4.annotate(display_name, (lon, lat),
-                                 fontsize=8, fontweight='bold', color='#212121',
+                                 fontsize=FONTSIZE_STATION, fontweight='bold',
+                                 color='#212121',
                                  textcoords='offset points', xytext=(7, -7),
                                  bbox=dict(boxstyle='round,pad=0.2',
                                            facecolor='white',
@@ -651,14 +680,16 @@ def plot_network_map(network, buses_df, hydro_csv_path, hydro_shp_path,
 
     ax4.set_xlim(lon_min_g, lon_max_g)
     ax4.set_ylim(lat_min_g, lat_max_g)
-    ax4.set_xlabel('Longitude', fontsize=10)
-    ax4.set_ylabel('Latitude', fontsize=10)
+    ax4.set_xlabel('Longitude', fontsize=FONTSIZE_AXIS_LABEL)
+    ax4.set_ylabel('Latitude', fontsize=FONTSIZE_AXIS_LABEL)
     ax4.set_title('Gromstul / Rød Area — Detail View\n'
                   'Gromstul koblingsstasjon and Rød transformer station',
-                  fontsize=13, fontweight='bold', pad=12)
-    ax4.legend(handles=legend_elements, loc='upper left', fontsize=8,
-               framealpha=0.95, edgecolor='#CCCCCC')
-    ax4.tick_params(labelsize=8)
+                  fontsize=FONTSIZE_TITLE, fontweight='bold', pad=12)
+    ax4.legend(handles=legend_elements, loc='upper left',
+               fontsize=FONTSIZE_LEGEND,
+               framealpha=0.95, edgecolor='#CCCCCC',
+               title='Legend', title_fontsize=FONTSIZE_LEGEND_TITLE)
+    ax4.tick_params(labelsize=FONTSIZE_TICK)
     ax4.set_aspect(1.8)
     plt.tight_layout()
     plt.savefig(str(BASE_DIR / 'scripts' / 'telemark_grid_gromstul_zoom.png'),
@@ -670,7 +701,7 @@ def plot_network_map(network, buses_df, hydro_csv_path, hydro_shp_path,
     # PLOT 5: Vemorktoppen/Rjukan zoom
     # ========================
     print("Plotting Vemorktoppen/Rjukan area zoom...")
-    fig5, ax5 = plt.subplots(1, 1, figsize=(10, 8))
+    fig5, ax5 = plt.subplots(1, 1, figsize=FIGSIZE_ZOOM)
     ax5.set_facecolor('#FAFAFA')
 
     lat_min_v, lat_max_v = 59.81, 59.91
@@ -703,7 +734,8 @@ def plot_network_map(network, buses_df, hydro_csv_path, hydro_shp_path,
             ax5.scatter(p['lon'], p['lat'], s=size, c='#00ACC1',
                         edgecolors='#006064', linewidths=0.5, alpha=0.8, zorder=4)
             ax5.annotate(p['name'] + " (" + str(int(p['mw'])) + " MW)",
-                         (p['lon'], p['lat']), fontsize=6, color='#006064',
+                         (p['lon'], p['lat']),
+                         fontsize=FONTSIZE_HYDRO, color='#006064',
                          textcoords='offset points', xytext=(5, 4), zorder=6)
 
     # All stations in area
@@ -714,7 +746,7 @@ def plot_network_map(network, buses_df, hydro_csv_path, hydro_shp_path,
                 ax5.plot(lon, lat, '^', color='#FF5722', markersize=8,
                          markeredgecolor='white', markeredgewidth=0.5, zorder=5)
                 ax5.annotate(bus.replace('EXT_', '(ext) '), (lon, lat),
-                             fontsize=6, color='#FF5722',
+                             fontsize=FONTSIZE_STATION, color='#FF5722',
                              textcoords='offset points', xytext=(6, -6),
                              zorder=7)
             else:
@@ -724,7 +756,8 @@ def plot_network_map(network, buses_df, hydro_csv_path, hydro_shp_path,
                 if display_name not in labeled_vemork:
                     labeled_vemork.add(display_name)
                     ax5.annotate(display_name, (lon, lat),
-                                 fontsize=8, fontweight='bold', color='#212121',
+                                 fontsize=FONTSIZE_STATION, fontweight='bold',
+                                 color='#212121',
                                  textcoords='offset points', xytext=(7, -7),
                                  bbox=dict(boxstyle='round,pad=0.2',
                                            facecolor='white',
@@ -733,14 +766,16 @@ def plot_network_map(network, buses_df, hydro_csv_path, hydro_shp_path,
 
     ax5.set_xlim(lon_min_v, lon_max_v)
     ax5.set_ylim(lat_min_v, lat_max_v)
-    ax5.set_xlabel('Longitude', fontsize=10)
-    ax5.set_ylabel('Latitude', fontsize=10)
+    ax5.set_xlabel('Longitude', fontsize=FONTSIZE_AXIS_LABEL)
+    ax5.set_ylabel('Latitude', fontsize=FONTSIZE_AXIS_LABEL)
     ax5.set_title('Vemorktoppen / Rjukan Area — Detail View\n'
                   'Vemorktoppen switching station and Rjukan transformer station',
-                  fontsize=13, fontweight='bold', pad=12)
-    ax5.legend(handles=legend_elements, loc='upper left', fontsize=8,
-               framealpha=0.95, edgecolor='#CCCCCC')
-    ax5.tick_params(labelsize=8)
+                  fontsize=FONTSIZE_TITLE, fontweight='bold', pad=12)
+    ax5.legend(handles=legend_elements, loc='upper left',
+               fontsize=FONTSIZE_LEGEND,
+               framealpha=0.95, edgecolor='#CCCCCC',
+               title='Legend', title_fontsize=FONTSIZE_LEGEND_TITLE)
+    ax5.tick_params(labelsize=FONTSIZE_TICK)
     ax5.set_aspect(1.8)
     plt.tight_layout()
     plt.savefig(str(BASE_DIR / 'scripts' / 'telemark_grid_vemork_zoom.png'),
@@ -752,6 +787,139 @@ def plot_network_map(network, buses_df, hydro_csv_path, hydro_shp_path,
 # --------------------------------------------------------------------------
 # GRID CHANGE MAP (current → future)
 # --------------------------------------------------------------------------
+
+def _load_kommune_polys(kommune_csv_path, kommune_shp_path):
+    """Load Telemark (fylke 40) kommune polygons. Returns list of dicts with
+    'name', 'lats', 'lons'."""
+    kommune_csv_raw = []
+    with open(kommune_csv_path, 'r', encoding='utf-8-sig') as f:
+        for row in csv.DictReader(f):
+            kommune_csv_raw.append({
+                'name': row.get('kommune', '').strip(),
+                'fylke_nr': row.get('fyNr', '').strip(),
+            })
+    kommune_geoms = read_shp(kommune_shp_path)
+    polys = []
+    for i, attrs in enumerate(kommune_csv_raw):
+        if attrs['fylke_nr'] == '40' and i < len(kommune_geoms) and kommune_geoms[i] is not None:
+            lls = [utm33_to_latlon(p[0], p[1]) for p in kommune_geoms[i]['points']]
+            polys.append({
+                'name': attrs['name'],
+                'lats': [ll[0] for ll in lls],
+                'lons': [ll[1] for ll in lls],
+            })
+    return polys
+
+
+def plot_parallel_offset_map(network, buses_df, kommune_polys,
+                             output_path, grid_label):
+    """Topology plot where parallel lines (same bus pair) are offset
+    perpendicular to their axis so each individual line is visible.
+    No bus name labels, no power-plant markers."""
+    from collections import defaultdict
+    print(f"Plotting parallel-offset topology — {grid_label} grid...")
+
+    bus_latlon = get_bus_coords(network, buses_df)
+
+    # Group lines by canonical (bus0, bus1) so reversed pairs collapse.
+    line_groups = defaultdict(list)
+    for line_name in network.lines.index:
+        bus0 = network.lines.loc[line_name, 'bus0']
+        bus1 = network.lines.loc[line_name, 'bus1']
+        if bus0 not in bus_latlon or bus1 not in bus_latlon:
+            continue
+        key = tuple(sorted((bus0, bus1)))
+        line_groups[key].append(line_name)
+
+    # Offset step in degrees longitude (≈ 200 m at this latitude).
+    OFFSET_DEG = 0.0035
+
+    fig, ax = plt.subplots(1, 1, figsize=FIGSIZE_FULL_GRID)
+    ax.set_facecolor('#FAFAFA')
+
+    for km in kommune_polys:
+        ax.fill(km['lons'], km['lats'], color='#E8E8E8',
+                edgecolor='#B0B0B0', linewidth=0.5, zorder=1)
+        ax.text(np.mean(km['lons']), np.mean(km['lats']), km['name'],
+                fontsize=FONTSIZE_KOMMUNE, ha='center', va='center',
+                color='#888888', fontstyle='italic', zorder=2)
+
+    for (bus_a, bus_b), lines in line_groups.items():
+        lat_a, lon_a = bus_latlon[bus_a]
+        lat_b, lon_b = bus_latlon[bus_b]
+        dlat = lat_b - lat_a
+        dlon = lon_b - lon_a
+        seg = math.hypot(dlat, dlon)
+        if seg < 1e-9:
+            continue
+        # Perpendicular unit vector to the segment
+        perp_lon = -dlat / seg
+        perp_lat = dlon / seg
+        n = len(lines)
+        for i, line_name in enumerate(lines):
+            offset = (i - (n - 1) / 2.0) * OFFSET_DEG
+            o_lon = perp_lon * offset
+            o_lat = perp_lat * offset
+            v = get_line_voltage(network, line_name)
+            is_cable = line_name.endswith('_cable') or '_cable_' in line_name
+            ax.plot([lon_a + o_lon, lon_b + o_lon],
+                    [lat_a + o_lat, lat_b + o_lat],
+                    color=VOLTAGE_COLORS.get(v, '#999999'),
+                    linewidth=VOLTAGE_WIDTHS.get(v, 1.0),
+                    linestyle='--' if is_cable else '-',
+                    alpha=0.85, zorder=4 + i, solid_capstyle='round')
+
+    # Transformer links (in place, no offset — they're co-located by definition)
+    for link_name in network.links.index:
+        bus0 = network.links.loc[link_name, 'bus0']
+        bus1 = network.links.loc[link_name, 'bus1']
+        if bus0 in bus_latlon and bus1 in bus_latlon:
+            lat0, lon0 = bus_latlon[bus0]
+            lat1, lon1 = bus_latlon[bus1]
+            ax.plot([lon0, lon1], [lat0, lat1], color='#666666',
+                    linewidth=0.6, linestyle=':', alpha=0.4, zorder=3)
+
+    for bus, (lat, lon) in bus_latlon.items():
+        if bus.startswith('EXT_'):
+            ax.plot(lon, lat, '^', color='#FF5722', markersize=4,
+                    markeredgecolor='white', markeredgewidth=0.3,
+                    alpha=0.7, zorder=5)
+        else:
+            ax.plot(lon, lat, 's', color='#212121', markersize=3,
+                    markeredgecolor='white', markeredgewidth=0.3, zorder=5)
+
+    legend_elements = [
+        mlines.Line2D([], [], color=VOLTAGE_COLORS[420], linewidth=2.5, label='420 kV'),
+        mlines.Line2D([], [], color=VOLTAGE_COLORS[300], linewidth=2.0, label='300 kV'),
+        mlines.Line2D([], [], color=VOLTAGE_COLORS[132], linewidth=1.2, label='132 kV'),
+        mlines.Line2D([], [], color=VOLTAGE_COLORS[66], linewidth=0.8, label='66 kV'),
+        mlines.Line2D([], [], color='#555555', linewidth=1.2, linestyle='--',
+                      label='Underground cable'),
+        mlines.Line2D([], [], marker='s', color='w', markerfacecolor='#212121',
+                      markersize=5, label='Substation'),
+        mlines.Line2D([], [], marker='^', color='w', markerfacecolor='#FF5722',
+                      markersize=7, label='External grid'),
+    ]
+    ax.legend(handles=legend_elements, loc='lower left',
+              fontsize=FONTSIZE_LEGEND,
+              framealpha=0.95, edgecolor='#CCCCCC', title='Legend',
+              title_fontsize=FONTSIZE_LEGEND_TITLE)
+
+    ax.set_xlabel('Longitude', fontsize=FONTSIZE_AXIS_LABEL)
+    ax.set_ylabel('Latitude', fontsize=FONTSIZE_AXIS_LABEL)
+    ax.set_title(f'Telemark Power Grid — Network topology '
+                 f'({grid_label} grid)',
+                 fontsize=FONTSIZE_TITLE, fontweight='bold', pad=12)
+    ax.tick_params(labelsize=FONTSIZE_TICK)
+    ax.set_aspect(1.8)
+    plt.tight_layout()
+    output_path = Path(output_path)
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    plt.savefig(str(output_path), dpi=200, bbox_inches='tight',
+                facecolor='white')
+    plt.close(fig)
+    print(f"  Saved: {output_path.relative_to(BASE_DIR)}")
+
 
 def plot_grid_change_map(current_network, future_network, buses_df,
                          kommune_csv_path, kommune_shp_path, output_path):
@@ -791,7 +959,7 @@ def plot_grid_change_map(current_network, future_network, buses_df,
                 'lons': [ll[1] for ll in lls],
             })
 
-    fig, ax = plt.subplots(figsize=(8, 10))
+    fig, ax = plt.subplots(figsize=FIGSIZE_FULL_GRID)
     ax.set_facecolor('#F5F5F5')
 
     mean_lat = np.mean([lat for lat, lon in bus_latlon.values()])
@@ -804,8 +972,8 @@ def plot_grid_change_map(current_network, future_network, buses_df,
         ax.fill(km['lons'], km['lats'], color='#EEEEEE',
                 edgecolor='#BDBDBD', linewidth=0.5, zorder=1)
         ax.text(np.mean(km['lons']), np.mean(km['lats']), km['name'],
-                fontsize=5.5, ha='center', va='center', color='#999999',
-                fontstyle='italic', zorder=2)
+                fontsize=FONTSIZE_KOMMUNE, ha='center', va='center',
+                color='#999999', fontstyle='italic', zorder=2)
 
     for line in fut_lines.index:
         bus0 = fut_lines.loc[line, 'bus0']
@@ -857,14 +1025,16 @@ def plot_grid_change_map(current_network, future_network, buses_df,
                       markeredgecolor='white', markeredgewidth=0.3,
                       lw=0, label='New bus'),
     ]
-    ax.legend(handles=legend_elements, loc='lower left', fontsize=8,
-              framealpha=0.95, edgecolor='#CCCCCC')
+    ax.legend(handles=legend_elements, loc='lower left',
+              fontsize=FONTSIZE_LEGEND,
+              framealpha=0.95, edgecolor='#CCCCCC',
+              title='Legend', title_fontsize=FONTSIZE_LEGEND_TITLE)
 
     ax.set_title('Grid changes — current → future',
-                 fontsize=12, fontweight='bold', pad=10)
-    ax.set_xlabel('Longitude', fontsize=9)
-    ax.set_ylabel('Latitude', fontsize=9)
-    ax.tick_params(labelsize=8)
+                 fontsize=FONTSIZE_TITLE, fontweight='bold', pad=10)
+    ax.set_xlabel('Longitude', fontsize=FONTSIZE_AXIS_LABEL)
+    ax.set_ylabel('Latitude', fontsize=FONTSIZE_AXIS_LABEL)
+    ax.tick_params(labelsize=FONTSIZE_TICK)
 
     output_path = Path(output_path)
     output_path.parent.mkdir(parents=True, exist_ok=True)
@@ -912,3 +1082,21 @@ if __name__ == "__main__":
     else:
         print(f"\nSkipping future grid plot — {FUTURE_NETWORK_DIR} not found. "
               f"Run TelemarkStatnettFutureGrid.py first.")
+
+    # ----------------------------------------------------------------------
+    # Parallel-line-offset topology (current + future) — output to scripts/
+    # ----------------------------------------------------------------------
+    kommune_polys_shared = _load_kommune_polys(KOMMUNE_CSV, KOMMUNE_SHP)
+
+    plot_parallel_offset_map(
+        network, buses_df, kommune_polys_shared,
+        output_path=BASE_DIR / "scripts" / "telemark_grid_parallel_offset.png",
+        grid_label="current",
+    )
+
+    if FUTURE_NETWORK_DIR.exists():
+        plot_parallel_offset_map(
+            future_network, buses_df, kommune_polys_shared,
+            output_path=BASE_DIR / "scripts" / "telemark_grid_parallel_offset_future.png",
+            grid_label="future",
+        )
