@@ -26,14 +26,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import PyPSA_results as P  # noqa: E402
 
-# Single, clearly-named output folder (kept separate from the main figures).
 OUT_DIR = P.BASE_DIR / "results" / "hourly_ldc_appendix"
 OUT_DIR.mkdir(parents=True, exist_ok=True)
 
-
-# ---------------------------------------------------------------------------
-# Case study — Rød–Gromstul cable (hourly)
-# ---------------------------------------------------------------------------
 
 def gromstul_hourly(grid_label, results_dir):
     snom_series = P._load_line_snom(results_dir)
@@ -61,7 +56,7 @@ def gromstul_hourly(grid_label, results_dir):
     ax.set_ylabel('Loading (%)')
     ax.set_xlim(0, 100)
     ax.set_ylim(0, 105)
-    ax.set_title(f'Rød–Gromstul 132 kV path ({grid_label} grid)')
+    ax.set_title(f'Rød-Gromstul 132 kV path ({grid_label} grid)')
     ax.grid(True, linestyle=':', alpha=0.5)
     ax.legend(fontsize=9, frameon=True, framealpha=0.9,
               edgecolor='#CCCCCC', loc='best')
@@ -69,12 +64,8 @@ def gromstul_hourly(grid_label, results_dir):
     out_path = OUT_DIR / f"gromstul_duration_curve_{grid_label}.png"
     fig.savefig(out_path, dpi=150, bbox_inches='tight')
     plt.close(fig)
-    print(f"  saved → {out_path.relative_to(P.BASE_DIR)}")
+    print(f"  saved:{out_path.relative_to(P.BASE_DIR)}")
 
-
-# ---------------------------------------------------------------------------
-# Case study — Herøya peninsula cable(s) (hourly)
-# ---------------------------------------------------------------------------
 
 def heroya_hourly(grid_label, results_dir):
     hv_label = '420' if grid_label == 'future' else '300'
@@ -111,12 +102,8 @@ def heroya_hourly(grid_label, results_dir):
         out_path = OUT_DIR / f"heroya_duration_{slug}_{grid_label}.png"
         fig.savefig(out_path, dpi=150, bbox_inches='tight')
         plt.close(fig)
-        print(f"  saved → {out_path.relative_to(P.BASE_DIR)}")
+        print(f"  saved:{out_path.relative_to(P.BASE_DIR)}")
 
-
-# ---------------------------------------------------------------------------
-# Case study — Bamble-area cables (hourly)
-# ---------------------------------------------------------------------------
 
 def bamble_hourly(grid_label, results_dir):
     snom_series = P._load_line_snom(results_dir)
@@ -151,14 +138,11 @@ def bamble_hourly(grid_label, results_dir):
         out_path = OUT_DIR / f"bamble_duration_{slug}_{grid_label}.png"
         fig.savefig(out_path, dpi=150, bbox_inches='tight')
         plt.close(fig)
-        print(f"  saved → {out_path.relative_to(P.BASE_DIR)}")
+        print(f"  saved:{out_path.relative_to(P.BASE_DIR)}")
 
 
-# ---------------------------------------------------------------------------
 # Transmission corridor LDC with bands (already hourly; reproduced here so the
 # appendix folder holds the complete set in identical style).
-# ---------------------------------------------------------------------------
-
 def corridor_ldc_hourly(grid_label, results_dir):
     corridors = P.TELEMARK_CORRIDORS[grid_label]
     loading_by_scen = {}
@@ -211,7 +195,7 @@ def corridor_ldc_hourly(grid_label, results_dir):
     ax.tick_params(labelsize=9)
     ax.grid(True, linestyle=':', alpha=0.5)
     ax.set_title(
-        f'Congested corridor load duration curves — {grid_label} grid',
+        f'Congested corridor load duration curves - {grid_label} grid',
         fontsize=12, fontweight='bold', pad=8)
     ax.legend(loc='best', fontsize=8, frameon=True, framealpha=0.95,
               edgecolor='#CCCCCC', handletextpad=0.6, labelspacing=0.35,
@@ -220,12 +204,12 @@ def corridor_ldc_hourly(grid_label, results_dir):
     out_path = OUT_DIR / f"corridor_ldc_{grid_label}.png"
     fig.savefig(out_path, dpi=180, bbox_inches='tight', facecolor='white')
     plt.close(fig)
-    print(f"  saved → {out_path.relative_to(P.BASE_DIR)}  ({len(items)} corridors)")
+    print(f"  saved:{out_path.relative_to(P.BASE_DIR)}  ({len(items)} corridors)")
 
 
 def main():
     for grid_label, results_dir in P.GRIDS.items():
-        print(f"\n=== {grid_label} grid (hourly LDCs) ===")
+        print(f"\n{grid_label} grid (hourly LDCs)")
         heroya_hourly(grid_label, results_dir)
         gromstul_hourly(grid_label, results_dir)
         bamble_hourly(grid_label, results_dir)

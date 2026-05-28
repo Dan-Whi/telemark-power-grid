@@ -1,25 +1,16 @@
-# -*- coding: utf-8 -*-
 """
-Telemark Power Grid - Overview Plots
-====================================
-
-Standalone overview figures for the "Telemark power system" section of the
-thesis. Reads directly from NVE input data in `data/` — does not require
-the PyPSA network to be built.
+Overview plots for the "Telemark power system" section of the thesis.
+Reads NVE input data in `data/` directly - the PyPSA network does not
+need to be built.
 
 Plots:
-  1. Hydro power distribution — all operational hydro plants in Telemark
-     shown as light-blue circles sized by installed capacity, over the
-     kommune boundaries.
-  2. Municipal consumption mix — 2024 annual electricity consumption by
-     kommune shown as pie charts (Households / Business / Industry),
-     pie area sized by total consumption and total GWh annotated above.
+  1. Hydro distribution: operational hydro plants as light-blue circles
+     sized by installed capacity, over kommune boundaries.
+  2. Municipal consumption mix: 2024 annual electricity consumption by
+     kommune as pie charts (Households / Business / Industry), pie area
+     sized by total consumption with total GWh annotated.
 
 Output: results/plots/
-Run:    python scripts/TelemarkOverviewPlots.py
-
-Author: Daniel James Whiting
-Date:   2026
 """
 
 from pathlib import Path
@@ -117,7 +108,7 @@ def plot_hydro_distribution(out_path: Path) -> None:
           f"(total {caps.sum():.0f} MW)")
 
     # Marker area proportional to capacity (s in scatter is area in points^2).
-    # 1 MW → 2 pt^2 keeps small plants visible and 500 MW plants readable.
+    # 1 MW -> 2 pt^2 keeps small plants visible and 500 MW plants readable.
     size_scale = 2.0
     sizes = size_scale * caps
 
@@ -166,7 +157,7 @@ def plot_hydro_distribution(out_path: Path) -> None:
     fig.tight_layout()
     fig.savefig(out_path, dpi=200, bbox_inches='tight', facecolor='white')
     plt.close(fig)
-    print(f"  saved → {out_path.relative_to(BASE_DIR)}")
+    print(f"  saved:{out_path.relative_to(BASE_DIR)}")
 
 
 BUSES_CSV = BASE_DIR / "telemark_pypsa_export" / "buses.csv"
@@ -272,7 +263,7 @@ def plot_nuclear_distribution(scenario_key: str, out_path: Path) -> None:
     fig.tight_layout()
     fig.savefig(out_path, dpi=200, bbox_inches='tight', facecolor='white')
     plt.close(fig)
-    print(f"  saved → {out_path.relative_to(BASE_DIR)}")
+    print(f"  saved:{out_path.relative_to(BASE_DIR)}")
 
 
 def load_telemark_consumption_2024():
@@ -400,7 +391,7 @@ def plot_consumption_pies(out_path: Path) -> None:
               handleheight=1.6, handletextpad=1.0)
 
     ax.set_title(
-        f"Annual electricity consumption by municipality — Telemark 2024 "
+        f"Annual electricity consumption by municipality - Telemark 2024 "
         f"({df['Total'].sum():.0f} GWh total)",
         fontsize=12, fontweight="bold", pad=10,
     )
@@ -412,20 +403,20 @@ def plot_consumption_pies(out_path: Path) -> None:
     fig.tight_layout()
     fig.savefig(out_path, dpi=200, bbox_inches="tight", facecolor="white")
     plt.close(fig)
-    print(f"  saved → {out_path.relative_to(BASE_DIR)}")
+    print(f"  saved:{out_path.relative_to(BASE_DIR)}")
 
 
 def main() -> None:
-    print("=== Telemark hydro distribution ===")
+    print("Telemark hydro distribution")
     plot_hydro_distribution(OUT_DIR / "telemark_hydro_distribution.png")
 
-    print("\n=== Telemark nuclear distribution (large) ===")
+    print("\nTelemark nuclear distribution (large)")
     plot_nuclear_distribution("large", OUT_DIR / NUCLEAR_SCENARIOS["large"]["outfile"])
 
-    print("\n=== Telemark nuclear distribution (SMR) ===")
+    print("\nTelemark nuclear distribution (SMR)")
     plot_nuclear_distribution("smr", OUT_DIR / NUCLEAR_SCENARIOS["smr"]["outfile"])
 
-    print("\n=== Telemark consumption pies (2024) ===")
+    print("\nTelemark consumption pies (2024)")
     plot_consumption_pies(OUT_DIR / "telemark_consumption_pies_2024.png")
 
 

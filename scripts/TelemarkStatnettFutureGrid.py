@@ -1,24 +1,15 @@
-# -*- coding: utf-8 -*-
 """
-Telemark Power Grid - Statnett Future Grid Upgrades
-=====================================================
-Master Thesis Project
+Apply Statnett's planned 420 kV upgrades on top of the base loaded
+network, and export the result to `telemark_loaded_network_future/` so
+the scenario + analysis pipeline can be run against it separately from
+the current grid.
 
-Loads the base loaded network and applies Statnett's planned
-future 420 kV grid upgrades one at a time. Exports the modified
-network to `telemark_loaded_network_future/` so it can be run
-through the scenario + analysis pipeline separately from the
-current grid.
-
-Upgrades applied:
+Upgrades:
   1. New 420 kV corridor Holen - Tokke - Reskjem and
      Eiker (Flesaker) - Reskjem - Rød
 
 Input:  telemark_loaded_network/ (from TelemarkLoadAssignment.py)
 Output: telemark_loaded_network_future/
-
-Author: Daniel James Whiting
-Date: 2026
 """
 
 import math
@@ -85,7 +76,7 @@ def upgrade_line_to_420(network, line_name, new_bus0=None, new_bus1=None):
     reassigns endpoints (for moving a line from Tokke 300 -> Tokke_420 etc).
     """
     if line_name not in network.lines.index:
-        print(f"  WARNING: line '{line_name}' not found — skip")
+        print(f"  WARNING: line '{line_name}' not found - skip")
         return
     ln = network.lines.loc[line_name]
     length_km = float(ln['length'])
@@ -107,13 +98,13 @@ def remove_line(network, line_name):
         network.remove("Line", line_name)
         print(f"  Removed line: '{line_name}'")
     else:
-        print(f"  WARNING: line '{line_name}' not found — skip remove")
+        print(f"  WARNING: line '{line_name}' not found - skip remove")
 
 
 def remove_bus(network, bus_name):
     """Remove a bus AND every component attached to it (PyPSA doesn't cascade)."""
     if bus_name not in network.buses.index:
-        print(f"  WARNING: bus '{bus_name}' not found — skip remove")
+        print(f"  WARNING: bus '{bus_name}' not found - skip remove")
         return
 
     # Generators / loads / stores attached to this bus
@@ -154,13 +145,12 @@ def flip_bus_voltage(network, bus_name, new_v_nom=420.0):
         network.buses.at[bus_name, 'v_nom'] = new_v_nom
         print(f"  Flipped bus {bus_name}: {old:.0f} -> {new_v_nom:.0f} kV")
     else:
-        print(f"  WARNING: bus '{bus_name}' not found — skip flip")
+        print(f"  WARNING: bus '{bus_name}' not found - skip flip")
 
 
-# --------------------------------------------------------------------------
+# -
 # UPGRADE 1: Holen - Tokke - Reskjem  +  Eiker - Reskjem - Rød
-# --------------------------------------------------------------------------
-
+# -
 def upgrade_statnett_future_grid(network):
     """
     Statnett future grid restructuring:
@@ -183,12 +173,9 @@ def upgrade_statnett_future_grid(network):
     Transformer links at Tokke / Songa between 300 and 420 kV buses are
     deliberately omitted for now (pending confirmation).
     """
-    print("\n" + "=" * 60)
-    print("UPGRADE: Statnett future 420 kV grid")
-    print("=" * 60)
+    print("\nUpgrade: Statnett future 420 kV grid")
 
-    # --- 1. New 420 kV buses ---
-    print("\n-- New 420 kV buses --")
+    print("\n  New 420 kV buses")
     tokke_xy = (network.buses.loc['Tokke', 'x'], network.buses.loc['Tokke', 'y'])
     network.add("Bus", "Tokke_420", v_nom=420.0, x=tokke_xy[0], y=tokke_xy[1])
     print(f"  Added Tokke_420 @ ({tokke_xy[0]:.0f}, {tokke_xy[1]:.0f})")
@@ -207,18 +194,18 @@ def upgrade_statnett_future_grid(network):
                 x=flesaker_xy[0], y=flesaker_xy[1])
     print(f"  Added EXT_Eiker_420 @ ({flesaker_xy[0]:.0f}, {flesaker_xy[1]:.0f})")
 
-    # --- 2. Flip v_nom on buses with no excluded 300 kV lines ---
+    # 2. Flip v_nom on buses with no excluded 300 kV lines
     print("\n-- Flip bus voltages 300 -> 420 --")
     for b in ['EXT_Kvanndal', 'Kjela', 'Flatin', 'Vemorktoppen_300']:
         flip_bus_voltage(network, b, 420.0)
 
-    # --- 3. Remove old lines that are being replaced by reroutes ---
+    # 3. Remove old lines that are being replaced by reroutes
     print("\n-- Remove superseded 300 kV lines --")
     remove_line(network, 'Tokke - Førre')
     remove_line(network, 'Tokke_Flesaker_300')
     remove_line(network, 'T_Flatin - Rød')
 
-    # --- 4. Upgrade existing 300 kV lines to 420 kV (in place) ---
+    # 4. Upgrade existing 300 kV lines to 420 kV (in place)
     print("\n-- Upgrade 300 kV lines in place --")
     # Tokke side moves to Tokke_420, Flatin already flipped
     upgrade_line_to_420(network, 'Tokke - T_Flatin (Rød)', new_bus0='Tokke_420')
@@ -233,7 +220,7 @@ def upgrade_statnett_future_grid(network):
     upgrade_line_to_420(network, 'Vemorktoppen - Flesaker',
                         new_bus1='EXT_Eiker_420')
 
-    # --- 5. Add new 420 kV lines (Reskjem corridor + Holen reroute) ---
+    # 5. Add new 420 kV lines (Reskjem corridor + Holen reroute)
     print("\n-- Add new 420 kV lines --")
     add_420_line(network, 'Holen_Tokke_420_future',
                  bus0='EXT_Holen', bus1='Tokke_420')
@@ -246,12 +233,12 @@ def upgrade_statnett_future_grid(network):
     add_420_line(network, 'Reskjem_Rød_420_future',
                  bus0='Reskjem_420', bus1='Rød_420')
 
-    # --- 6. Remove now-dead external buses ---
+    # 6. Remove now-dead external buses
     print("\n-- Remove dead buses --")
     remove_bus(network, 'EXT_Førre')
     remove_bus(network, 'EXT_Flesaker')
 
-    # --- 7. Tokke 300/420 transformer ---
+    # 7. Tokke 300/420 transformer
     # Without this the Tokke/Eidsborg/Vinje/Songa 300 kV chain becomes an
     # isolated island and ~4 TWh of hydro gets stranded.
     print("\n-- Add Tokke 420/300 transformer --")
@@ -262,7 +249,7 @@ def upgrade_statnett_future_grid(network):
     )
     print("  Added link TR_Tokke_420_300 (1000 MVA)")
 
-    # --- 8. Reskjem 420/132 transformer + 132 kV line to TINNESGATA ---
+    # 8. Reskjem 420/132 transformer + 132 kV line to TINNESGATA
     # Statnett's planned Reskjem station includes a 420 -> 132 kV step-down
     # that feeds into the East-Telemark 132 kV regional grid (Hjartdal -
     # Kongsberg - Skien corridor, via TINNESGATA). This is the planned
@@ -320,34 +307,30 @@ def upgrade_grenland_420kv_corridor(network):
     - Add parallel 420 kV line Bamble <-> EXT_Arendal
       (same length as existing `Arendal - Bamble`)
 
-    Porsgrunn 300/420 transformer link omitted for now — Porsgrunn_300
+    Porsgrunn 300/420 transformer link omitted for now - Porsgrunn_300
     still reaches the rest of the grid via its Porsgrunn_132 transformer.
     """
-    print("\n" + "=" * 60)
-    print("UPGRADE: Grenland 420 kV corridor + 2nd Arendal-Bamble line")
-    print("=" * 60)
+    print("\nUpgrade: Grenland 420 kV corridor + 2nd Arendal-Bamble line")
 
-    # --- New 420 kV bus at Porsgrunn ---
-    print("\n-- New 420 kV bus --")
+    print("\n  New 420 kV bus")
     pg_xy = (network.buses.loc['Porsgrunn_300', 'x'],
              network.buses.loc['Porsgrunn_300', 'y'])
     network.add("Bus", "Porsgrunn_420", v_nom=420.0, x=pg_xy[0], y=pg_xy[1])
     print(f"  Added Porsgrunn_420 @ ({pg_xy[0]:.0f}, {pg_xy[1]:.0f})")
 
-    # --- Flip EXT_Tveiten (only upgraded line terminates there) ---
-    print("\n-- Flip bus voltage 300 -> 420 --")
+    # Only the upgraded line terminates at EXT_Tveiten, so flip its voltage.
+    print("\n  Flip bus voltage 300 -> 420")
     flip_bus_voltage(network, 'EXT_Tveiten', 420.0)
 
-    # --- Upgrade existing 300 kV lines in place ---
-    print("\n-- Upgrade 300 kV lines in place --")
+    print("\n  Upgrade 300 kV lines in place")
     upgrade_line_to_420(network, 'Rød - Porsgrunn',
                         new_bus0='Rød_420', new_bus1='Porsgrunn_420')
     upgrade_line_to_420(network, 'Rod_Tveiten_300', new_bus0='Rød_420')
     upgrade_line_to_420(network, 'Bamble_Porsgrunn_300',
                         new_bus0='Bamble', new_bus1='Porsgrunn_420')
 
-    # --- 2nd 420 kV line Bamble <-> Arendal (parallel to existing) ---
-    print("\n-- Add parallel 420 kV line --")
+    # 2nd 420 kV line Bamble <-> Arendal (parallel to existing)
+    print("\n  Add parallel 420 kV line")
     existing = 'Arendal - Bamble'
     if existing in network.lines.index:
         length_km = float(network.lines.at[existing, 'length'])
@@ -370,26 +353,23 @@ def upgrade_grenland_420kv_corridor(network):
     print(f"  Added 420 kV line: Arendal_Bamble_420_future_parallel  "
           f"({length_km:.1f} km)")
 
-    # --- Inner Grenland 300 kV cables → 420 kV ---
     # `Porsgrunn - Herøya` and `Heroy_Heroya3_cable` are the last 300 kV
-    # lines left in the Grenland area after the upstream corridor upgrade.
-    # Statnett hasn't published an explicit plan to upgrade them, but it
-    # is the only physically consistent assumption — once everything else
-    # in the area is at 420 kV, leaving these two short cables at 300 kV
-    # makes little operational sense.
-    print("\n-- Upgrade inner Grenland 300 kV cables to 420 kV --")
+    # lines left in Grenland after the upstream corridor upgrade. Statnett
+    # hasn't published an explicit plan to upgrade them, but once everything
+    # else in the area is at 420 kV, leaving these two short cables at 300 kV
+    # is operationally inconsistent.
+    print("\n  Upgrade inner Grenland 300 kV cables to 420 kV")
     flip_bus_voltage(network, 'Herøy_300', 420.0)
     flip_bus_voltage(network, 'Herøya_3_300', 420.0)
     upgrade_line_to_420(network, 'Porsgrunn - Herøya',
                         new_bus0='Porsgrunn_420', new_bus1='Herøy_300')
     upgrade_line_to_420(network, 'Heroy_Heroya3_cable')
 
-    # --- Collapse Porsgrunn 300 kV bus into a direct 420/132 transformer ---
     # After moving Porsgrunn-Herøya up to 420 kV, Porsgrunn_300 has no
-    # 300 kV lines connected — leaving a chained 420/300/132 transformer
-    # path with nothing in between. Replace with a single 420/132 link at
-    # the same capacity as the original 300/132 transformer.
-    print("\n-- Collapse Porsgrunn 300 kV bus → direct 420/132 transformer --")
+    # 300 kV lines left - so the chained 420/300/132 transformer path
+    # has nothing in between. Replace with a single 420/132 link at the
+    # capacity of the original 300/132 transformer.
+    print("\n  Collapse Porsgrunn 300 kV bus into direct 420/132 transformer")
     pg_capacity = network.links.at['TR_Porsgrunn_300_132', 'p_nom']
     network.remove("Link", "TR_Porsgrunn_300_132")
     network.remove("Bus", "Porsgrunn_300")
@@ -401,9 +381,8 @@ def upgrade_grenland_420kv_corridor(network):
     print(f"  Removed: TR_Porsgrunn_300_132, Bus Porsgrunn_300")
     print(f"  Added: TR_Porsgrunn_420_132 ({pg_capacity:.0f} MVA)")
 
-    # --- Rename Herøya_3 transformer for consistency ---
     # Herøya_3_300 is now at 420 kV (with the 420 kV Heroy_Heroya3 cable
-    # connected), so the transformer name is stale. Same physics, new name.
+    # connected). Same physics, but rename the transformer for consistency.
     heroya3_cap = network.links.at['TR_Herøya_3_300_132', 'p_nom']
     network.remove("Link", "TR_Herøya_3_300_132")
     network.add(
@@ -411,17 +390,11 @@ def upgrade_grenland_420kv_corridor(network):
         bus0="Herøya_3_300", bus1="Herøya_3_132",
         p_nom=heroya3_cap, p_min_pu=-1.0, efficiency=1.0,
     )
-    print(f"  Renamed: TR_Herøya_3_300_132 → TR_Herøya_3_420_132 ({heroya3_cap:.0f} MVA)")
+    print(f"  Renamed: TR_Herøya_3_300_132 -> TR_Herøya_3_420_132 ({heroya3_cap:.0f} MVA)")
 
-
-# --------------------------------------------------------------------------
-# MAIN
-# --------------------------------------------------------------------------
 
 def main():
-    print("=" * 60)
-    print("TELEMARK POWER GRID - STATNETT FUTURE GRID")
-    print("=" * 60)
+    print("Telemark power grid - Statnett future grid")
 
     print(f"\nLoading base network from {LOADED_NETWORK_DIR}")
     network = pypsa.Network()
@@ -432,8 +405,8 @@ def main():
     upgrade_statnett_future_grid(network)
     upgrade_grenland_420kv_corridor(network)
 
-    # Clean up dead 300 kV stubs left by reroutes/upgrades
-    print("\n-- Remove dead 300 kV stubs --")
+    # Clean up dead 300 kV stubs left by reroutes/upgrades.
+    print("\n  Remove dead 300 kV stubs")
     for stub in ('Rød_300', 'Hovholt_300', 'Bamble_300'):
         remove_bus(network, stub)
 
@@ -444,13 +417,11 @@ def main():
     FUTURE_NETWORK_DIR.mkdir(parents=True, exist_ok=True)
     network.export_to_csv_folder(str(FUTURE_NETWORK_DIR))
 
-    # Interactive HTML maps — must run AFTER CSV export because
-    # export_interactive_maps mutates bus coords from UTM33 to lat/lon.
+    # Interactive HTML maps must run after CSV export: export_interactive_maps
+    # mutates bus coordinates from UTM33 to lat/lon.
     export_interactive_maps(network, name_suffix="_future")
 
-    print("\n" + "=" * 60)
-    print("FUTURE GRID EXPORTED")
-    print("=" * 60)
+    print("\nFuture grid exported")
 
     return network
 

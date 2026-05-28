@@ -1,24 +1,15 @@
-# -*- coding: utf-8 -*-
 """
-Telemark Power Grid - Load Assignment
-======================================
-Master Thesis Project
-
-Load the network topology, assign loads from municipal
-consumption data, and export the loaded network.
+Load the network topology, assign loads from municipal consumption data,
+and export the loaded network.
 
 Input:  telemark_pypsa_export/ (from TelemarkNetworkTopology.py)
         data/consumption_norway.csv (hourly kWh per kommune per group)
-
 Output: telemark_loaded_network/ (PyPSA network with loads)
 
 Load distribution:
   - Industry in Porsgrunn  -> Herøya_1/2/3/4 (Herøya industrial area)
   - Industry in Bamble     -> RØNNINGEN (Frier Vest area)
   - Households & business  -> distributed across remaining buses in kommune
-
-Author: Daniel James Whiting
-Date: 2026
 """
 
 import pypsa
@@ -30,10 +21,6 @@ import warnings
 from pathlib import Path
 
 warnings.filterwarnings('ignore')
-
-# --------------------------------------------------------------------------
-# CONFIGURATION
-# --------------------------------------------------------------------------
 
 DATA_DIR = Path.home() / "Documents" / "MasterThesis" / "Telemark_Model" / "data"
 NETWORK_DIR = Path.home() / "Documents" / "MasterThesis" / "Telemark_Model" / "telemark_pypsa_export"
@@ -95,7 +82,7 @@ GROUP_MAP = {
 
 # Industry loads that go to specific buses instead of being distributed
 INDUSTRY_BUS_OVERRIDES = {
-    4001: {  # Porsgrunn — distributed across the four Herøya stations + Roligheten
+    4001: {  # Porsgrunn - distributed across the four Herøya stations + Roligheten
         # Shares aligned with Herøya Nett's description (May 2026): Herøya_3
         # is the central node through which 95 % of the peninsula is fed today;
         # Herøya_2 (FOII, legacy magnesium) is mostly retired; Herøya_1 (Yara
@@ -103,7 +90,7 @@ INDUSTRY_BUS_OVERRIDES = {
         'buses':  ['Herøya_3_132', 'Herøya_1_132', 'Herøya_4_132', 'Roligheten_132', 'Herøya_2_132'],
         'shares': [0.35,           0.25,           0.20,           0.15,             0.05],
     },
-    4012: {  # Bamble — all industry at Rønningen (the only Bamble-kommune
+    4012: {  # Bamble - all industry at Rønningen (the only Bamble-kommune
              # substation; closest to Frier Vest where Norconsult projects
              # all future demand growth). Brevik is in Porsgrunn kommune.
         'buses': ['RØNNINGEN_TRANSFORMATORSTASJON'],
@@ -119,21 +106,14 @@ KOMMUNE_BUS_OVERRIDES = {
 # Buses that should never receive loads (cable transition stations, pass-through)
 NO_LOAD_BUSES = ['Herøy_300', 'Herøy_132']  # Cable transition station only
 
-# --------------------------------------------------------------------------
-# STEP 1: LOAD AND FILTER CONSUMPTION DATA
-# --------------------------------------------------------------------------
-
 def load_consumption_data():
     """
     Load the Norway consumption CSV, filter to Telemark and year 2024.
     Returns a DataFrame with columns:
         timestamp, kommune_nr, kommune, group, mw
     """
-    print("=" * 60)
-    print("LOADING CONSUMPTION DATA")
-    print("=" * 60)
-
-    print("\nReading consumption file (this may take a moment)...")
+    print("Loading consumption data")
+    print("  Reading consumption file (this may take a moment)...")
     # Read with optimized dtypes
     df = pd.read_csv(
         CONSUMPTION_FILE,
@@ -193,9 +173,7 @@ def load_consumption_data():
 
 def verify_consumption_data(df):
     """Print summary statistics for verification."""
-    print("\n" + "=" * 60)
-    print("CONSUMPTION DATA SUMMARY")
-    print("=" * 60)
+    print("\nConsumption data summary")
 
     # Annual totals per kommune
     print("\n  Annual consumption by kommune (GWh):")
@@ -237,10 +215,6 @@ def verify_consumption_data(df):
     return pivot
 
 
-# --------------------------------------------------------------------------
-# STEP 2: MAP LOADS TO BUSES
-# --------------------------------------------------------------------------
-
 def load_bus_kommune_mapping():
     """Load bus metadata to get kommune assignments."""
     meta = pd.read_csv(BUS_METADATA_FILE)
@@ -257,9 +231,7 @@ def create_load_assignment(df_consumption, bus_metadata, network):
     Returns a dict of DataFrames:
         {load_name: pd.Series of hourly MW values}
     """
-    print("\n" + "=" * 60)
-    print("ASSIGNING LOADS TO BUSES")
-    print("=" * 60)
+    print("\nAssigning loads to buses")
 
     timestamps = sorted(df_consumption['timestamp'].unique())
     timestamps = [pd.Timestamp(t).tz_localize(None) for t in timestamps]
@@ -316,7 +288,7 @@ def create_load_assignment(df_consumption, bus_metadata, network):
             buses = kommune_buses.get(knr, [])
         
         if not buses:
-            print(f"    WARNING: No buses for {kname} ({knr}) — load not assigned!")
+            print(f"    WARNING: No buses for {kname} ({knr}) - load not assigned!")
             continue
 
         for group in ['households', 'industry', 'business']:
@@ -376,15 +348,9 @@ def create_load_assignment(df_consumption, bus_metadata, network):
     return loads, timestamps
 
 
-# --------------------------------------------------------------------------
-# STEP 3: ADD LOADS TO NETWORK
-# --------------------------------------------------------------------------
-
 def add_loads_to_network(network, loads, timestamps):
     """Add all load time series to the PyPSA network."""
-    print("\n" + "=" * 60)
-    print("ADDING LOADS TO NETWORK")
-    print("=" * 60)
+    print("\nAdding loads to network")
 
     # Update network snapshots to cover the full year
     network.set_snapshots(pd.DatetimeIndex(timestamps).tz_localize(None))
@@ -466,10 +432,6 @@ def apply_availability_profiles(network, timestamps):
     print(f"    Max hydro output: {hydro_cap * hydro_profile.mean():.0f} MW avg, "
           f"{hydro_cap * hydro_profile.mean() * 8784 / 1000:.0f} GWh/year")
 
-# --------------------------------------------------------------------------
-# STEP 4: ADD SPOT PRICES TO EXTERNAL GRID GENERATORS
-# --------------------------------------------------------------------------
-
 def _load_price_file(path, ts_index):
     """Read an ENTSO-E day-ahead price CSV and return a Series on ts_index."""
     df = pd.read_csv(path)
@@ -482,7 +444,7 @@ def _load_price_file(path, ts_index):
     series = df['Day-ahead Price (EUR/MWh)'].astype(float).reindex(ts_index)
     missing = series.isna().sum()
     if missing > 0:
-        print(f"  Warning: {missing} hours missing in {path.name} — forward-filling")
+        print(f"  Warning: {missing} hours missing in {path.name} - forward-filling")
         series = series.ffill().bfill()
     return series
 
@@ -499,9 +461,7 @@ def add_spot_prices(network, timestamps):
     over another, which prevents the degenerate transit flows seen when
     every external was priced identically.
     """
-    print("\n" + "=" * 60)
-    print("ADDING ZONE-SPECIFIC SPOT PRICES TO EXTERNAL GRID")
-    print("=" * 60)
+    print("\nAdding zone-specific spot prices to external grid")
 
     ts_index = pd.DatetimeIndex(timestamps)
     prices = {
@@ -527,16 +487,12 @@ def add_spot_prices(network, timestamps):
     print(f"  {len(ext_gens)} external grid generators assigned hourly spot prices")
     print(f"    NO1: {zone_counts['NO1']} generators  "
           f"(mean {prices['NO1'].mean():.2f} €/MWh, "
-          f"range {prices['NO1'].min():.2f} – {prices['NO1'].max():.2f})")
+          f"range {prices['NO1'].min():.2f} - {prices['NO1'].max():.2f})")
     print(f"    NO2: {zone_counts['NO2']} generators  "
           f"(mean {prices['NO2'].mean():.2f} €/MWh, "
-          f"range {prices['NO2'].min():.2f} – {prices['NO2'].max():.2f})")
+          f"range {prices['NO2'].min():.2f} - {prices['NO2'].max():.2f})")
     print(f"  Mean NO2 - NO1 spread: {(prices['NO2'] - prices['NO1']).mean():+.2f} €/MWh")
 
-
-# --------------------------------------------------------------------------
-# EXPORT
-# --------------------------------------------------------------------------
 
 def export_loaded_network(network, output_dir=OUTPUT_DIR):
     """Export the network with loads including time series."""
@@ -553,50 +509,34 @@ def export_loaded_network(network, output_dir=OUTPUT_DIR):
     print(f"  Loaded network exported to {output_dir}/")
 
 
-# --------------------------------------------------------------------------
-# MAIN
-# --------------------------------------------------------------------------
-
 def main():
-    print("=" * 60)
-    print("TELEMARK POWER GRID - LOAD ASSIGNMENT")
-    print("=" * 60)
+    print("Telemark power grid - load assignment")
 
-    # --- Load the network ---
     print("\nLoading network topology...")
     network = pypsa.Network()
     network.import_from_csv_folder(NETWORK_DIR)
     print(f"  Loaded: {len(network.buses)} buses, {len(network.lines)} lines, "
           f"{len(network.generators)} generators")
 
-    # --- Load consumption data ---
     df = load_consumption_data()
     pivot = verify_consumption_data(df)
 
-    # --- Load bus metadata ---
-    print("\n--- Bus-kommune mapping ---")
+    print("\nBus-kommune mapping")
     bus_meta = load_bus_kommune_mapping()
 
-    # --- Create load assignments ---
     loads, timestamps = create_load_assignment(df, bus_meta, network)
 
-    # --- Add to network ---
     network = add_loads_to_network(network, loads, timestamps)
-    
-    # --- Apply availability profiles ---
+
     apply_availability_profiles(network, timestamps)
 
-    # --- Apply hourly spot prices to external grid ---
     add_spot_prices(network, timestamps)
 
-    # --- Export base case ---
-    print("\n--- Exporting base case ---")
+    print("\nExporting base case")
     export_loaded_network(network)
 
-    print("\n" + "=" * 60)
-    print("BASE CASE LOAD ASSIGNMENT COMPLETE")
-    print("=" * 60)
-    print(f"\n  Network: {len(network.buses)} buses, {len(network.loads)} loads")
+    print(f"\nBase case load assignment complete")
+    print(f"  Network: {len(network.buses)} buses, {len(network.loads)} loads")
     print(f"  Snapshots: {len(network.snapshots)} hours")
     print(f"  Total annual demand: {pivot.sum().sum():.1f} GWh")
 
@@ -689,7 +629,7 @@ def export_interactive_maps(network, name_suffix=""):
     try:
         import pydeck  # noqa: F401
     except ImportError:
-        print("  pydeck not installed — skipping interactive maps")
+        print("  pydeck not installed - skipping interactive maps")
         return
 
     # Convert UTM33 bus coordinates to WGS84 lat/lon for pydeck

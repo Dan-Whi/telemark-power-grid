@@ -1,6 +1,5 @@
-# -*- coding: utf-8 -*-
 """
-Daily-mean dispatch stacked-area plots — same styling as the weekly-mean
+Daily-mean dispatch stacked-area plots - same styling as the weekly-mean
 dispatch figures in PyPSA_results.write_dispatch_plots, but resampled to
 daily means and written to a separate folder.
 
@@ -23,9 +22,8 @@ from PyPSA_results import (
 def write_dispatch_plots_daily(results_dir: Path) -> None:
     out_dir = results_dir / "thesis" / "dispatch_daily"
     out_dir.mkdir(parents=True, exist_ok=True)
-    print("\n=== Daily-mean dispatch plots ===")
+    print("\nDaily-mean dispatch plots")
 
-    # First pass: resample hourly → daily mean per scenario.
     daily_per_scen = {}
     for key in SCENARIOS:
         df = _load_hourly(results_dir, key)
@@ -37,7 +35,6 @@ def write_dispatch_plots_daily(results_dir: Path) -> None:
         raw['import_mw'] = raw['net_external_mw'].clip(lower=0)
         daily_per_scen[key] = raw.resample('1D').mean()
 
-    # Common y-axis upper bound across all scenarios.
     stack_cols = ['nuclear_mw', 'solar_mw', 'hydro_mw', 'import_mw']
     global_max = max(
         max(d[stack_cols].sum(axis=1).max(), d['total_demand_mw'].max())
@@ -65,14 +62,14 @@ def write_dispatch_plots_daily(results_dir: Path) -> None:
         ax.set_xlabel('Month')
         ax.xaxis.set_major_locator(mdates.MonthLocator())
         ax.xaxis.set_major_formatter(mdates.DateFormatter('%b'))
-        ax.set_title(f"Daily mean energy balance — {label}")
+        ax.set_title(f"Daily mean energy balance - {label}")
         ax.legend(bbox_to_anchor=(0.0, -0.32, 1.0, 0.1), loc='lower center',
                   ncol=6, mode='expand', frameon=True)
         fig.tight_layout()
         out_path = out_dir / f"dispatch_{key}.png"
         fig.savefig(out_path, dpi=150, bbox_inches='tight')
         plt.close(fig)
-        print(f"  saved → {out_path.relative_to(BASE_DIR)}")
+        print(f"  saved: {out_path.relative_to(BASE_DIR)}")
 
 
 if __name__ == "__main__":

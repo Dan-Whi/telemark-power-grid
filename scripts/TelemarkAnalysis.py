@@ -1,9 +1,4 @@
-# -*- coding: utf-8 -*-
 """
-Telemark Power Grid - Analysis
-===============================
-Master Thesis Project
-
 Run linear OPF on all scenarios and produce comparative analysis.
 
 Analyses:
@@ -15,9 +10,6 @@ Analyses:
 
 Input:  scenarios/ (from TelemarkScenarios.py)
 Output: results/ (CSV tables + plots)
-
-Author: Daniel James Whiting
-Date: 2026
 """
 
 import pypsa
@@ -30,10 +22,6 @@ import warnings
 from pathlib import Path
 
 warnings.filterwarnings('ignore')
-
-# --------------------------------------------------------------------------
-# CONFIGURATION
-# --------------------------------------------------------------------------
 
 BASE_DIR = Path.home() / "Documents" / "MasterThesis" / "Telemark_Model"
 SCENARIOS_DIR = BASE_DIR / "scenarios"
@@ -59,10 +47,6 @@ def prompt_grid_choice():
         print("  Please enter 'c' or 'f'.")
 
 
-# --------------------------------------------------------------------------
-# LOAD SCENARIOS
-# --------------------------------------------------------------------------
-
 def load_scenario(name):
     """Load a scenario network from its export folder."""
     path = SCENARIOS_DIR / name
@@ -86,10 +70,6 @@ def load_all_scenarios():
             print(f"  WARNING: {key} not found at {path}")
     return scenarios
 
-
-# --------------------------------------------------------------------------
-# RUN LINEAR OPF
-# --------------------------------------------------------------------------
 
 def add_load_shedding(network, p_nom=1e4, marginal_cost=1e4):
     """
@@ -191,13 +171,9 @@ def run_lopf(network, scenario_name):
         print("    No load shedding used")
 
 
-# --------------------------------------------------------------------------
-# ANALYSIS 1: DISPATCH SUMMARY
-# --------------------------------------------------------------------------
-
 def analyze_dispatch(network, scenario_name):
     """Analyze generator dispatch patterns."""
-    print(f"\n  Dispatch analysis — {SCENARIO_NAMES.get(scenario_name, scenario_name)}")
+    print(f"\n  Dispatch analysis - {SCENARIO_NAMES.get(scenario_name, scenario_name)}")
 
     gen_p = network.generators_t.p  # hourly generation (MW)
 
@@ -227,13 +203,9 @@ def analyze_dispatch(network, scenario_name):
     return dispatch_by_carrier
 
 
-# --------------------------------------------------------------------------
-# ANALYSIS 2: LINE LOADING
-# --------------------------------------------------------------------------
-
 def analyze_line_loading(network, scenario_name):
     """Analyze line utilization and congestion."""
-    print(f"\n  Line loading — {SCENARIO_NAMES.get(scenario_name, scenario_name)}")
+    print(f"\n  Line loading - {SCENARIO_NAMES.get(scenario_name, scenario_name)}")
 
     line_p = network.lines_t.p0  # power flow on each line (MW)
     s_nom = network.lines['s_nom']
@@ -273,13 +245,9 @@ def analyze_line_loading(network, scenario_name):
     return line_stats, loading
 
 
-# --------------------------------------------------------------------------
-# ANALYSIS 3: IMPORT/EXPORT BALANCE
-# --------------------------------------------------------------------------
-
 def analyze_import_export(network, scenario_name):
     """Analyze external grid dependency (import/export)."""
-    print(f"\n  Import/export — {SCENARIO_NAMES.get(scenario_name, scenario_name)}")
+    print(f"\n  Import/export - {SCENARIO_NAMES.get(scenario_name, scenario_name)}")
 
     gen_p = network.generators_t.p
     ext_gens = network.generators[
@@ -318,13 +286,9 @@ def analyze_import_export(network, scenario_name):
     }
 
 
-# --------------------------------------------------------------------------
-# ANALYSIS 4: BOTTLENECK IDENTIFICATION
-# --------------------------------------------------------------------------
-
 def identify_bottlenecks(line_stats, scenario_name, threshold_pct=80):
     """Identify lines that constrain the system."""
-    print(f"\n  Bottlenecks (>{threshold_pct}% loading) — "
+    print(f"\n  Bottlenecks (>{threshold_pct}% loading) - "
           f"{SCENARIO_NAMES.get(scenario_name, scenario_name)}")
 
     bottlenecks = line_stats[
@@ -344,10 +308,6 @@ def identify_bottlenecks(line_stats, scenario_name, threshold_pct=80):
 
     return bottlenecks
 
-
-# --------------------------------------------------------------------------
-# HOURLY RESULTS EXPORT
-# --------------------------------------------------------------------------
 
 # for scenario_name
 
@@ -500,18 +460,10 @@ def export_line_flows(scenarios, output_dir):
         network.lines_t.p0.to_csv(filepath, float_format='%.2f')
         size_mb = os.path.getsize(filepath) / 1e6
         print(f"    {filename}: {size_mb:.1f} MB")
- 
-    print("  Done!")
-
-# --------------------------------------------------------------------------
-# SUMMARY TABLE
-# --------------------------------------------------------------------------
 
 def create_summary_table(dispatch_results, loading_results, ie_results, scenarios):
-    """Create a comprehensive scenario comparison table."""
-    print("\n" + "=" * 60)
-    print("SCENARIO COMPARISON SUMMARY")
-    print("=" * 60)
+    """Comparison table across scenarios."""
+    print("\nScenario comparison summary")
 
     rows = []
     for key in SCENARIO_NAMES:
@@ -549,26 +501,20 @@ def create_summary_table(dispatch_results, loading_results, ie_results, scenario
 
     return summary
 
-# --------------------------------------------------------------------------
-# MAIN
-# --------------------------------------------------------------------------
-
 def main():
     global SCENARIOS_DIR, RESULTS_DIR
 
-    print("=" * 60)
-    print("TELEMARK POWER GRID - ANALYSIS")
-    print("=" * 60)
+    print("Telemark power grid - analysis")
 
     grid = prompt_grid_choice()
     if grid == 'future':
         SCENARIOS_DIR = BASE_DIR / "scenarios" / "future"
         RESULTS_DIR = BASE_DIR / "results" / "futureGrid"
-        print(f"  -> Using FUTURE grid")
+        print(f"  Using FUTURE grid")
     else:
         SCENARIOS_DIR = BASE_DIR / "scenarios"
         RESULTS_DIR = BASE_DIR / "results"
-        print(f"  -> Using CURRENT grid")
+        print(f"  Using CURRENT grid")
     print(f"     scenarios: {SCENARIOS_DIR}")
     print(f"     results:   {RESULTS_DIR}")
 
@@ -579,10 +525,7 @@ def main():
     # Load all scenarios
     scenarios = load_all_scenarios()
 
-    # Run OPF for each scenario
-    print("\n" + "=" * 60)
-    print("RUNNING OPTIMAL POWER FLOW")
-    print("=" * 60)
+    print("\nRunning optimal power flow")
 
     dispatch_results = {}
     loading_results = {}
@@ -617,11 +560,7 @@ def main():
                                     ie_results, scenarios)
 
     
-    # MAIN PLOTTING + EXPORT SECTION
-
-    print("\n" + "=" * 60)
-    print("EXPORTING HOURLY RESULTS")
-    print("=" * 60)
+    print("\nExporting hourly results")
 
     # Extract hourly results for each scenario
     hourly_results = {}
@@ -634,10 +573,7 @@ def main():
     export_line_flows(scenarios, RESULTS_DIR) 
 
 
-    print("\n" + "=" * 60)
-    print("ANALYSIS COMPLETE")
-    print("=" * 60)
-    print(f"\n  Results saved to: {RESULTS_DIR}")
+    print(f"\nAnalysis complete. Results saved to: {RESULTS_DIR}")
 
     return scenarios, dispatch_results, loading_results, ie_results, hourly_results, summary
 

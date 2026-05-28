@@ -1,10 +1,5 @@
-# -*- coding: utf-8 -*-
 """
-Telemark Power Grid - Topology Plotting
-========================================
-Master Thesis Project
-
-Loads the exported PyPSA network from telemark_pypsa_export/ and produces
+Load the exported PyPSA network from telemark_pypsa_export/ and produce
 geographic topology plots without rebuilding the network from NVE data.
 
 Plots:
@@ -13,10 +8,7 @@ Plots:
   3. Herøya area zoom
   4. Gromstul/Rød area zoom
   5. Vemorktoppen/Rjukan area zoom
-  6. Grid change map (current → future, new/upgraded lines highlighted)
-
-Author: Daniel James Whiting
-Date: 2026
+  6. Grid change map (current -> future, new/upgraded lines highlighted)
 """
 
 import pypsa
@@ -33,10 +25,6 @@ import matplotlib.lines as mlines
 
 warnings.filterwarnings('ignore')
 
-# --------------------------------------------------------------------------
-# CONFIGURATION
-# --------------------------------------------------------------------------
-
 BASE_DIR = Path.home() / "Documents" / "MasterThesis" / "Telemark_Model"
 DATA_DIR = BASE_DIR / "data"
 NETWORK_DIR = BASE_DIR / "telemark_pypsa_export"
@@ -46,10 +34,6 @@ HYDRO_CSV = DATA_DIR / "Vannkraftverk.csv"
 HYDRO_SHP = DATA_DIR / "Vannkraftverk.shp"
 KOMMUNE_CSV = DATA_DIR / "Kommunegrense_N250.csv"
 KOMMUNE_SHP = DATA_DIR / "Kommunegrense_N250.shp"
-
-# --------------------------------------------------------------------------
-# SHAPEFILE READER
-# --------------------------------------------------------------------------
 
 def read_shp(filepath):
     """Parse a .shp file. Returns list of geometry dicts."""
@@ -93,10 +77,6 @@ def read_shp(filepath):
             f.seek(start_pos + content_len)
     return records
 
-# --------------------------------------------------------------------------
-# COORDINATE CONVERSION
-# --------------------------------------------------------------------------
-
 def utm33_to_latlon(x, y):
     """Convert EUREF89 UTM Zone 33N coordinates to WGS84 lat/lon."""
     a = 6378137.0; f = 1/298.257223563; k0 = 0.9996
@@ -119,10 +99,6 @@ def utm33_to_latlon(x, y):
         + (5-2*C1+28*T1-3*C1*C1+8*e2+24*T1*T1)*D**5/120) / math.cos(p1)
     return math.degrees(lat), math.degrees(lon)
 
-# --------------------------------------------------------------------------
-# PLOTTING HELPERS
-# --------------------------------------------------------------------------
-
 VOLTAGE_COLORS = {
     420: '#D32F2F',   # Red
     300: '#2E7D32',   # Green
@@ -132,11 +108,9 @@ VOLTAGE_COLORS = {
 }
 VOLTAGE_WIDTHS = {420: 2.5, 300: 2.0, 145: 1.5, 132: 1.2, 66: 0.8}
 
-# --------------------------------------------------------------------------
-# THESIS PLOT STANDARDS — uniform figure sizes and font sizes.
+# THESIS PLOT STANDARDS - uniform figure sizes and font sizes.
 # All topology plots in this file use these constants so the rendered
 # thesis figures share consistent typography.
-# --------------------------------------------------------------------------
 FIGSIZE_FULL_GRID     = (10, 12)   # full-Telemark overview / parallel-offset / change map
 FIGSIZE_ZOOM          = (10, 8)    # area-zoom plots (Grenland, Herøya, Gromstul, Vemork)
 
@@ -154,7 +128,7 @@ def get_bus_coords(network, buses_df):
     """Build lat/lon lookup for all buses from the buses DataFrame."""
     bus_latlon = {}
 
-    # Internal buses — from buses_df with UTM coordinates
+    # Internal buses - from buses_df with UTM coordinates
     for _, row in buses_df.iterrows():
         if pd.notna(row.get('x_utm')) and pd.notna(row.get('y_utm')):
             bus_name = row.get('bus_id', row.get('name', ''))
@@ -170,7 +144,7 @@ def get_bus_coords(network, buses_df):
                 if sub_name in network.buses.index:
                     bus_latlon[sub_name] = (lat, lon)
 
-    # Manually added buses — pick up from network.buses if not in buses_df
+    # Manually added buses - pick up from network.buses if not in buses_df
     for bus in network.buses.index:
         if bus not in bus_latlon:
             x_val = network.buses.loc[bus, 'x']
@@ -179,7 +153,7 @@ def get_bus_coords(network, buses_df):
                 lat, lon = utm33_to_latlon(x_val, y_val)
                 bus_latlon[bus] = (lat, lon)
 
-    # External buses — derive from connected line endpoints
+    # External buses - derive from connected line endpoints
     for bus in network.buses.index:
         if bus not in bus_latlon and bus.startswith('EXT_'):
             # Find a line connected to this bus
@@ -226,7 +200,7 @@ def plot_network_map(network, buses_df, hydro_csv_path, hydro_shp_path,
 
     bus_latlon = get_bus_coords(network, buses_df)
 
-    # --- Load hydro plants ---
+    # Load hydro plants
     hydro_csv = []
     with open(hydro_csv_path, 'r', encoding='utf-8-sig') as f:
         for row in csv.DictReader(f):
@@ -243,7 +217,7 @@ def plot_network_map(network, buses_df, hydro_csv_path, hydro_shp_path,
             lat, lon = utm33_to_latlon(hydro_geoms[i]['x'], hydro_geoms[i]['y'])
             hydro_pts.append({**attrs, 'lat': lat, 'lon': lon})
 
-    # --- Load kommune boundaries ---
+    # Load kommune boundaries
     kommune_csv_raw = []
     with open(kommune_csv_path, 'r', encoding='utf-8-sig') as f:
         for row in csv.DictReader(f):
@@ -262,7 +236,7 @@ def plot_network_map(network, buses_df, hydro_csv_path, hydro_shp_path,
                 'lons': [ll[1] for ll in lls],
             })
 
-    # --- Build line segments from PyPSA network (bus-to-bus) ---
+    # Build line segments from PyPSA network (bus-to-bus)
     network_lines = []
     for line_name in network.lines.index:
         bus0 = network.lines.loc[line_name, 'bus0']
@@ -283,7 +257,7 @@ def plot_network_map(network, buses_df, hydro_csv_path, hydro_shp_path,
     for line in network_lines:
         line['zorder'] = voltage_zorder.get(line['voltage'], 5)
 
-    # --- Build transformer links ---
+    # Build transformer links
     link_lines = []
     for link_name in network.links.index:
         bus0 = network.links.loc[link_name, 'bus0']
@@ -296,7 +270,7 @@ def plot_network_map(network, buses_df, hydro_csv_path, hydro_shp_path,
                 'lats': [lat0, lat1], 'lons': [lon0, lon1],
             })
 
-    # --- Legend ---
+    # Legend
     legend_elements = [
         mlines.Line2D([], [], color=VOLTAGE_COLORS[420], linewidth=2.5, label='420 kV'),
         mlines.Line2D([], [], color=VOLTAGE_COLORS[300], linewidth=2.0, label='300 kV'),
@@ -313,9 +287,6 @@ def plot_network_map(network, buses_df, hydro_csv_path, hydro_shp_path,
                       label='External grid connection'),
     ]
 
-    # ========================
-    # PLOT 1: Full overview
-    # ========================
     print("Plotting full network overview...")
     fig, ax = plt.subplots(1, 1, figsize=FIGSIZE_FULL_GRID)
     ax.set_facecolor('#FAFAFA')
@@ -400,7 +371,7 @@ def plot_network_map(network, buses_df, hydro_csv_path, hydro_shp_path,
               title_fontsize=FONTSIZE_LEGEND_TITLE)
     ax.set_xlabel('Longitude', fontsize=FONTSIZE_AXIS_LABEL)
     ax.set_ylabel('Latitude', fontsize=FONTSIZE_AXIS_LABEL)
-    ax.set_title('Telemark Power Grid — Network Topology\n'
+    ax.set_title('Telemark Power Grid - Network Topology\n'
                  '420/300 kV transmission + 132/66 kV regional grid',
                  fontsize=FONTSIZE_TITLE, fontweight='bold', pad=12)
     ax.tick_params(labelsize=FONTSIZE_TICK)
@@ -414,9 +385,6 @@ def plot_network_map(network, buses_df, hydro_csv_path, hydro_shp_path,
     if not include_zoom:
         return
 
-    # ========================
-    # PLOT 2: Grenland zoom
-    # ========================
     print("Plotting Grenland area zoom...")
     fig2, ax2 = plt.subplots(1, 1, figsize=FIGSIZE_ZOOM)
     ax2.set_facecolor('#FAFAFA')
@@ -486,7 +454,7 @@ def plot_network_map(network, buses_df, hydro_csv_path, hydro_shp_path,
     ax2.set_ylim(lat_min, lat_max)
     ax2.set_xlabel('Longitude', fontsize=FONTSIZE_AXIS_LABEL)
     ax2.set_ylabel('Latitude', fontsize=FONTSIZE_AXIS_LABEL)
-    ax2.set_title('Grenland Area — Detailed View\n'
+    ax2.set_title('Grenland Area - Detailed View\n'
                   'Porsgrunn / Skien / Bamble',
                   fontsize=FONTSIZE_TITLE, fontweight='bold', pad=12)
     ax2.legend(handles=legend_elements, loc='upper right',
@@ -501,9 +469,6 @@ def plot_network_map(network, buses_df, hydro_csv_path, hydro_shp_path,
     print("  Saved: telemark_grid_grenland_zoom.png")
     plt.show()
 
-    # ========================
-    # PLOT 3: Herøya zoom
-    # ========================
     print("Plotting Herøya area zoom...")
     fig3, ax3 = plt.subplots(1, 1, figsize=FIGSIZE_ZOOM)
     ax3.set_facecolor('#FAFAFA')
@@ -565,7 +530,7 @@ def plot_network_map(network, buses_df, hydro_csv_path, hydro_shp_path,
                          fontsize=FONTSIZE_HYDRO, color='#006064',
                          textcoords='offset points', xytext=(5, 4), zorder=6)
 
-    # All stations in area — label everything
+    # All stations in area - label everything
     labeled_heroya = set()
     for bus, (lat, lon) in bus_latlon.items():
         if lat_min_h <= lat <= lat_max_h and lon_min_h <= lon <= lon_max_h:
@@ -595,7 +560,7 @@ def plot_network_map(network, buses_df, hydro_csv_path, hydro_shp_path,
     ax3.set_ylim(lat_min_h, lat_max_h)
     ax3.set_xlabel('Longitude', fontsize=FONTSIZE_AXIS_LABEL)
     ax3.set_ylabel('Latitude', fontsize=FONTSIZE_AXIS_LABEL)
-    ax3.set_title('Herøya Area — Topology Detail\n'
+    ax3.set_title('Herøya Area - Topology Detail\n'
                   'Knardalstrand / Roligheten / Herøya 1 / Herøya 2a,2b / Herøya 3 / Herøy',
                   fontsize=FONTSIZE_TITLE, fontweight='bold', pad=12)
     ax3.legend(handles=legend_elements, loc='lower left',
@@ -610,9 +575,6 @@ def plot_network_map(network, buses_df, hydro_csv_path, hydro_shp_path,
     print("  Saved: telemark_grid_heroya_zoom.png")
     plt.show()
 
-    # ========================
-    # PLOT 4: Gromstul/Rød zoom
-    # ========================
     print("Plotting Gromstul/Rød area zoom...")
     fig4, ax4 = plt.subplots(1, 1, figsize=FIGSIZE_ZOOM)
     ax4.set_facecolor('#FAFAFA')
@@ -652,7 +614,7 @@ def plot_network_map(network, buses_df, hydro_csv_path, hydro_shp_path,
                          fontsize=FONTSIZE_HYDRO, color='#006064',
                          textcoords='offset points', xytext=(5, 4), zorder=6)
 
-    # All stations in area — label everything
+    # All stations in area - label everything
     labeled_gromstul = set()
     for bus, (lat, lon) in bus_latlon.items():
         if lat_min_g <= lat <= lat_max_g and lon_min_g <= lon <= lon_max_g:
@@ -682,7 +644,7 @@ def plot_network_map(network, buses_df, hydro_csv_path, hydro_shp_path,
     ax4.set_ylim(lat_min_g, lat_max_g)
     ax4.set_xlabel('Longitude', fontsize=FONTSIZE_AXIS_LABEL)
     ax4.set_ylabel('Latitude', fontsize=FONTSIZE_AXIS_LABEL)
-    ax4.set_title('Gromstul / Rød Area — Detail View\n'
+    ax4.set_title('Gromstul / Rød Area - Detail View\n'
                   'Gromstul koblingsstasjon and Rød transformer station',
                   fontsize=FONTSIZE_TITLE, fontweight='bold', pad=12)
     ax4.legend(handles=legend_elements, loc='upper left',
@@ -697,9 +659,6 @@ def plot_network_map(network, buses_df, hydro_csv_path, hydro_shp_path,
     print("  Saved: telemark_grid_gromstul_zoom.png")
     plt.show()
 
-    # ========================
-    # PLOT 5: Vemorktoppen/Rjukan zoom
-    # ========================
     print("Plotting Vemorktoppen/Rjukan area zoom...")
     fig5, ax5 = plt.subplots(1, 1, figsize=FIGSIZE_ZOOM)
     ax5.set_facecolor('#FAFAFA')
@@ -768,7 +727,7 @@ def plot_network_map(network, buses_df, hydro_csv_path, hydro_shp_path,
     ax5.set_ylim(lat_min_v, lat_max_v)
     ax5.set_xlabel('Longitude', fontsize=FONTSIZE_AXIS_LABEL)
     ax5.set_ylabel('Latitude', fontsize=FONTSIZE_AXIS_LABEL)
-    ax5.set_title('Vemorktoppen / Rjukan Area — Detail View\n'
+    ax5.set_title('Vemorktoppen / Rjukan Area - Detail View\n'
                   'Vemorktoppen switching station and Rjukan transformer station',
                   fontsize=FONTSIZE_TITLE, fontweight='bold', pad=12)
     ax5.legend(handles=legend_elements, loc='upper left',
@@ -783,10 +742,6 @@ def plot_network_map(network, buses_df, hydro_csv_path, hydro_shp_path,
     print("  Saved: telemark_grid_vemork_zoom.png")
     plt.show()
 
-
-# --------------------------------------------------------------------------
-# GRID CHANGE MAP (current → future)
-# --------------------------------------------------------------------------
 
 def _load_kommune_polys(kommune_csv_path, kommune_shp_path):
     """Load Telemark (fylke 40) kommune polygons. Returns list of dicts with
@@ -817,7 +772,7 @@ def plot_parallel_offset_map(network, buses_df, kommune_polys,
     perpendicular to their axis so each individual line is visible.
     No bus name labels, no power-plant markers."""
     from collections import defaultdict
-    print(f"Plotting parallel-offset topology — {grid_label} grid...")
+    print(f"Plotting parallel-offset topology - {grid_label} grid...")
 
     bus_latlon = get_bus_coords(network, buses_df)
 
@@ -869,7 +824,7 @@ def plot_parallel_offset_map(network, buses_df, kommune_polys,
                     linestyle='--' if is_cable else '-',
                     alpha=0.85, zorder=4 + i, solid_capstyle='round')
 
-    # Transformer links (in place, no offset — they're co-located by definition)
+    # Transformer links (in place, no offset - they're co-located by definition)
     for link_name in network.links.index:
         bus0 = network.links.loc[link_name, 'bus0']
         bus1 = network.links.loc[link_name, 'bus1']
@@ -907,7 +862,7 @@ def plot_parallel_offset_map(network, buses_df, kommune_polys,
 
     ax.set_xlabel('Longitude', fontsize=FONTSIZE_AXIS_LABEL)
     ax.set_ylabel('Latitude', fontsize=FONTSIZE_AXIS_LABEL)
-    ax.set_title(f'Telemark Power Grid — Network topology '
+    ax.set_title(f'Telemark Power Grid - Network topology '
                  f'({grid_label} grid)',
                  fontsize=FONTSIZE_TITLE, fontweight='bold', pad=12)
     ax.tick_params(labelsize=FONTSIZE_TICK)
@@ -927,7 +882,7 @@ def plot_grid_change_map(current_network, future_network, buses_df,
     highlighted relative to the current network. A line is "changed" if it
     is in the future grid but not the current one, or if its s_nom differs.
     """
-    print("Plotting grid change map (current → future)...")
+    print("Plotting grid change map (current -> future)...")
     bus_latlon = get_bus_coords(future_network, buses_df)
 
     cur_lines = current_network.lines
@@ -1030,7 +985,7 @@ def plot_grid_change_map(current_network, future_network, buses_df,
               framealpha=0.95, edgecolor='#CCCCCC',
               title='Legend', title_fontsize=FONTSIZE_LEGEND_TITLE)
 
-    ax.set_title('Grid changes — current → future',
+    ax.set_title('Grid changes - current -> future',
                  fontsize=FONTSIZE_TITLE, fontweight='bold', pad=10)
     ax.set_xlabel('Longitude', fontsize=FONTSIZE_AXIS_LABEL)
     ax.set_ylabel('Latitude', fontsize=FONTSIZE_AXIS_LABEL)
@@ -1046,10 +1001,6 @@ def plot_grid_change_map(current_network, future_network, buses_df,
     print(f"  Saved: {output_path.relative_to(BASE_DIR)}")
 
 
-# --------------------------------------------------------------------------
-# MAIN
-# --------------------------------------------------------------------------
-
 if __name__ == "__main__":
     print("Loading exported network from telemark_pypsa_export/...")
     network = pypsa.Network()
@@ -1062,7 +1013,7 @@ if __name__ == "__main__":
 
     plot_network_map(network, buses_df, HYDRO_CSV, HYDRO_SHP, KOMMUNE_CSV, KOMMUNE_SHP)
 
-    # --- Future grid (Statnett planned upgrades) ---
+    # Future grid (Statnett planned upgrades)
     if FUTURE_NETWORK_DIR.exists():
         print("\nLoading future grid from telemark_loaded_network_future/...")
         future_network = pypsa.Network()
@@ -1080,12 +1031,9 @@ if __name__ == "__main__":
             output_path=BASE_DIR / "scripts" / "telemark_grid_change_map.png",
         )
     else:
-        print(f"\nSkipping future grid plot — {FUTURE_NETWORK_DIR} not found. "
+        print(f"\nSkipping future grid plot - {FUTURE_NETWORK_DIR} not found. "
               f"Run TelemarkStatnettFutureGrid.py first.")
 
-    # ----------------------------------------------------------------------
-    # Parallel-line-offset topology (current + future) — output to scripts/
-    # ----------------------------------------------------------------------
     kommune_polys_shared = _load_kommune_polys(KOMMUNE_CSV, KOMMUNE_SHP)
 
     plot_parallel_offset_map(

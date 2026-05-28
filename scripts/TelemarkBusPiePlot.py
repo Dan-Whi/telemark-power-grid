@@ -1,10 +1,7 @@
-# -*- coding: utf-8 -*-
 """
-Telemark Power Grid — Bus Pie Chart Network Visualization
-==========================================================
-Creates a PyPSA-USA style network map where each bus displays a pie chart
-showing the composition of demand (industry/business/households) and
-generation (hydro/solar/nuclear) at that bus for a given snapshot hour.
+Bus pie chart network map. Each bus is drawn as a pie chart showing the
+composition of demand (industry/business/households) and generation
+(hydro/solar/nuclear) at that bus for a given snapshot hour.
 
 Usage:
     # After running TelemarkAnalysis.py (network-based):
@@ -12,9 +9,6 @@ Usage:
 
     # From exported CSVs only (no PyPSA needed):
     plot_bus_pie_map_from_csv('3_colocated_smr', snapshot_idx=peak_idx)
-
-Author: Daniel James Whiting
-Date: 2026
 """
 
 import numpy as np
@@ -29,10 +23,6 @@ import csv
 import struct
 from pathlib import Path
 
-# ============================================================================
-# CONFIGURATION
-# ============================================================================
-
 DATA_DIR = Path.home() / "Documents" / "MasterThesis" / "Telemark_Model" / "data"
 BASE_DIR = Path.home() / "Documents" / "MasterThesis" / "Telemark_Model"
 RESULTS_DIR = BASE_DIR / "results"
@@ -41,7 +31,6 @@ SCENARIOS_DIR = BASE_DIR / "scenarios"
 KOMMUNE_CSV = DATA_DIR / "Kommunegrense_N250.csv"
 KOMMUNE_SHP = DATA_DIR / "Kommunegrense_N250.shp"
 
-# --- Color scheme ---
 # Demand: warm colors
 COLOR_INDUSTRY   = '#D84315'   # Deep burnt orange
 COLOR_DATACENTER = '#AD1457'   # Magenta-pink
@@ -68,10 +57,6 @@ CATEGORY_COLORS = {
     'hydro': COLOR_HYDRO, 'solar': COLOR_SOLAR,
     'nuclear': COLOR_NUCLEAR, 'external': COLOR_EXTERNAL,
 }
-
-# ============================================================================
-# HELPERS
-# ============================================================================
 
 def utm33_to_latlon(x, y):
     a = 6378137.0; f = 1/298.257223563; k0 = 0.9996
@@ -165,10 +150,6 @@ def classify_generator(name, carrier):
     return 'skip'
 
 
-# ============================================================================
-# DATA AGGREGATION
-# ============================================================================
-
 def aggregate_bus_data(network, snapshot_idx=0):
     snapshot = network.snapshots[snapshot_idx]
     bus_data = {bus: {'demand': {}, 'generation': {}} for bus in network.buses.index}
@@ -197,10 +178,6 @@ def aggregate_bus_data(network, snapshot_idx=0):
 
     return bus_data
 
-
-# ============================================================================
-# FLOW ARROWS — data-based (used by the core drawing routine)
-# ============================================================================
 
 def _draw_flow_arrows_from_data(ax, lines_df, bus_latlon, line_flows_snapshot,
                                   line_loading, min_loading_for_arrow=0.15,
@@ -257,24 +234,16 @@ def _draw_flow_arrows_from_data(ax, lines_df, bus_latlon, line_flows_snapshot,
         ax.add_patch(arrow)
 
 
-# ============================================================================
-# CORE DRAWING ROUTINE (shared by network-based and CSV-based variants)
-# ============================================================================
-
 def _draw_pie_map_core(ax, bus_latlon, bus_data, lines_df, links_df,
                         line_loading, line_flows_snapshot, kommune_polys,
                         scenario_name, snapshot_str,
                         min_pie_radius, max_pie_radius,
                         show_line_loading, xlim, ylim, major_only_arrows):
-    """
-    Draw the full bus pie map onto ax.
+    """Draw the full bus pie map onto ax.
 
-    Parameters
-    ----------
-    lines_df  : DataFrame with columns ['line', 'bus0', 'bus1', 's_nom']
-    links_df  : DataFrame with columns ['bus0', 'bus1']
-    line_loading       : dict {line_name: loading_fraction}
-    line_flows_snapshot: dict {line_name: p0_mw}
+    lines_df has columns ['line', 'bus0', 'bus1', 's_nom']; links_df has
+    ['bus0', 'bus1']. line_loading is {line: fraction} and
+    line_flows_snapshot is {line: p0_mw}.
     """
     ax.set_facecolor('#F5F5F5')
 
@@ -445,9 +414,9 @@ def _draw_pie_map_core(ax, bus_latlon, bus_data, lines_df, links_df,
               handlelength=1.2, handleheight=1.0)
 
     # Title
-    title = 'Telemark Power Grid — Bus Dispatch Snapshot'
+    title = 'Telemark Power Grid - Bus Dispatch Snapshot'
     if scenario_name:
-        title += f'\n{scenario_name} — Hour: {snapshot_str}'
+        title += f'\n{scenario_name} - Hour: {snapshot_str}'
     else:
         title += f'\nHour: {snapshot_str}'
     ax.set_title(title, fontsize=13, fontweight='bold', pad=12)
@@ -459,10 +428,6 @@ def _draw_pie_map_core(ax, bus_latlon, bus_data, lines_df, links_df,
     if ylim is not None:
         ax.set_ylim(ylim)
 
-
-# ============================================================================
-# MAIN PLOT — network-based (original interface, unchanged)
-# ============================================================================
 
 def plot_bus_pie_map(network, snapshot_idx=0, scenario_name='',
                      output_path=None, figsize=(16, 18),
@@ -476,7 +441,7 @@ def plot_bus_pie_map(network, snapshot_idx=0, scenario_name='',
     """
     snapshot = network.snapshots[snapshot_idx]
     snapshot_str = str(snapshot)[:16]
-    print(f"\n  Plotting bus pie map — snapshot {snapshot_idx}: {snapshot}")
+    print(f"\n  Plotting bus pie map - snapshot {snapshot_idx}: {snapshot}")
 
     bus_latlon = get_bus_latlon(network)
     bus_data = aggregate_bus_data(network, snapshot_idx)
@@ -520,10 +485,6 @@ def plot_bus_pie_map(network, snapshot_idx=0, scenario_name='',
     return fig, ax
 
 
-# ============================================================================
-# MAIN PLOT — CSV-based (no PyPSA needed)
-# ============================================================================
-
 def plot_bus_pie_map_from_csv(scenario_name, snapshot_idx=0,
                                scenario_name_label='',
                                output_path=None, figsize=(16, 18),
@@ -531,48 +492,43 @@ def plot_bus_pie_map_from_csv(scenario_name, snapshot_idx=0,
                                show_line_loading=True,
                                xlim=None, ylim=None,
                                major_only_arrows=False):
-    """
-    Plot bus pie map loading all data from exported CSVs.
-    No PyPSA network object required — can be called from TelemarkResultsPlotting.py.
+    """Plot the bus pie map from exported CSVs (no PyPSA network needed).
 
-    Parameters
-    ----------
-    scenario_name       : str  e.g. '2_increased_demand'
-    snapshot_idx        : int  row index (0-based) — same as used in hourly_*.csv
-    scenario_name_label : str  human-readable label for the plot title
+    scenario_name is e.g. '2_increased_demand'. snapshot_idx is the 0-based
+    row index (matching hourly_*.csv). scenario_name_label overrides the
+    title text.
     """
-    # --- Load network topology ---
     buses_df  = pd.read_csv(RESULTS_DIR / 'network_buses.csv')
     lines_df  = pd.read_csv(RESULTS_DIR / 'network_lines.csv')
     links_df  = pd.read_csv(RESULTS_DIR / 'network_links.csv')
 
-    # --- Load OPF results ---
+    # Load OPF results
     gen_p = pd.read_csv(RESULTS_DIR / f'generators-p_{scenario_name}.csv',
                         index_col=0, parse_dates=True)
     line_flows = pd.read_csv(RESULTS_DIR / f'line_flows_{scenario_name}.csv',
                              index_col=0, parse_dates=True)
 
-    # --- Load scenario metadata ---
+    # Load scenario metadata
     scenario_dir = SCENARIOS_DIR / scenario_name
     generators_meta = pd.read_csv(scenario_dir / 'generators.csv', index_col=0)
     loads_meta      = pd.read_csv(scenario_dir / 'loads.csv',      index_col=0)
     loads_p_set     = pd.read_csv(scenario_dir / 'loads-p_set.csv',
                                   index_col=0, parse_dates=True)
 
-    # --- Resolve snapshot timestamp ---
+    # Resolve snapshot timestamp
     snapshot = gen_p.index[snapshot_idx]
     snapshot_str = str(snapshot)[:16]
     label = scenario_name_label or scenario_name
-    print(f"\n  Plotting bus pie map (CSV) — {label} — {snapshot_str}")
+    print(f"\n  Plotting bus pie map (CSV) - {label} - {snapshot_str}")
 
-    # --- Build bus lat/lon ---
+    # Build bus lat/lon
     bus_latlon = {}
     for _, row in buses_df.iterrows():
         if row['x_utm'] != 0 and row['y_utm'] != 0:
             lat, lon = utm33_to_latlon(row['x_utm'], row['y_utm'])
             bus_latlon[row['bus']] = (lat, lon)
 
-    # --- Aggregate bus demand and generation ---
+    # Aggregate bus demand and generation
     all_buses = set(buses_df['bus'])
     bus_data = {bus: {'demand': {}, 'generation': {}} for bus in all_buses}
 
@@ -603,7 +559,7 @@ def plot_bus_pie_map_from_csv(scenario_name, snapshot_idx=0,
         if mw > 0.1 and bus in bus_data:
             bus_data[bus]['generation'][cat] = bus_data[bus]['generation'].get(cat, 0) + mw
 
-    # --- Line loading and flows at this snapshot ---
+    # Line loading and flows at this snapshot
     line_loading = {}
     line_flows_snapshot = {}
     if show_line_loading and snapshot in line_flows.index:

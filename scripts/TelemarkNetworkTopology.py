@@ -1,20 +1,13 @@
-# -*- coding: utf-8 -*-
 """
-Telemark Power Grid - PyPSA Network Topology
-=============================================
-Master Thesis Project
+Build the PyPSA network topology from NVE shapefiles and CSVs:
 
-Build and inspect the network topology.
 - Buses from transformer stations
 - Lines from transmission (420/300 kV) and regional (132/66 kV) grids
 - Transformers connecting voltage levels at multi-voltage stations
 - Hydro and solar generators
 - External grid connections / power exchange
 
-Coordinate system: EUREF89 UTM Zone 33 (EPSG:25833)
-
-Author: Daniel James Whiting
-Date: 2026
+Coordinate system: EUREF89 UTM Zone 33 (EPSG:25833).
 """
 
 import pypsa
@@ -30,10 +23,7 @@ from pathlib import Path
 
 warnings.filterwarnings('ignore')
 
-# --------------------------------------------------------------------------
 ### CONFIGURATION
-# --------------------------------------------------------------------------
-
 DATA_DIR = Path.home() / "Documents" / "MasterThesis" / "Telemark_Model" / "data"
 
 TRANSFORMER_CSV = DATA_DIR / "Transformatorstasjoner.csv"
@@ -87,10 +77,7 @@ TRANSFORMER_CAPACITY = {
     (132, 66):  200,
 }
 
-# --------------------------------------------------------------------------
 # HARDCODED CLEANUP SETTINGS
-# --------------------------------------------------------------------------
-
 # Raw merged line rows to remove from all_lines after endpoint matching
 BAD_ALL_LINE_INDICES = [33, 42, 98, 100, 101, 104, 105]
 
@@ -124,14 +111,14 @@ SAFE_REMOVE_BUSES = [
     'EXT_Dolven',
     'EXT_Solum',
     
-    # Roligheten 145kV is incorrect — actual voltage is 132 kV (OpenInfraMap)
+    # Roligheten 145kV is incorrect - actual voltage is 132 kV (OpenInfraMap)
     'Roligheten_145',
 
-    # Sørtveit is 132 kV only — the 420/300 kV buses are incorrect (OpenInfraMap)
+    # Sørtveit is 132 kV only - the 420/300 kV buses are incorrect (OpenInfraMap)
     'Sørtveit_420',
     'Sørtveit_300',
 
-    # Vemorktoppen is 300 kV only — no 420 kV bus (OpenInfraMap)
+    # Vemorktoppen is 300 kV only - no 420 kV bus (OpenInfraMap)
     'Vemorktoppen_420',
 
     # Radial ext buses removal
@@ -173,7 +160,7 @@ HYDRO_REMAP = {
     'HYDRO_Høgefoss_Nissedal': 'SKRIMSDALEN',
     'HYDRO_Åmotsfoss': 'SKRIMSDALEN',
 
-    # MÆL–Mår island -> main system
+    # MÆL-Mår island -> main system
     'HYDRO_Mæl': 'Rjukan_132',
     'HYDRO_Tinnkraft': 'Rjukan_132',
     'HYDRO_Middøla': 'Rjukan_132',
@@ -182,7 +169,7 @@ HYDRO_REMAP = {
     'HYDRO_Mår': 'Rjukan_132',
     'HYDRO_Kvitåi': 'Rjukan_132',
 
-    # KVITESEID_TRAFOSTASJON–T1_OSEN island -> main system
+    # KVITESEID_TRAFOSTASJON-T1_OSEN island -> main system
     'HYDRO_Åmdal': 'Flatin',
     'HYDRO_Osen': 'Flatin',
     'HYDRO_Skree': 'Flatin',
@@ -194,10 +181,7 @@ HYDRO_REMAP = {
 }
 
 
-# --------------------------------------------------------------------------
 # SHAPEFILE PARSER
-# --------------------------------------------------------------------------
-
 def read_shp(filepath):
     """Parse a .shp file. Returns list of geometry dicts."""
     records = []
@@ -241,10 +225,7 @@ def read_shp(filepath):
     return records
 
 
-# --------------------------------------------------------------------------
 # DATA LOADING
-# --------------------------------------------------------------------------
-
 def parse_utm_geometry(geom_str):
     """Parse 'X: 191689.37, Y: 6561676.35, Z: NaN' into (x, y)."""
     match = re.search(r'X:\s*([\d.]+),\s*Y:\s*([\d.]+)', geom_str)
@@ -435,10 +416,7 @@ def load_kommune_boundaries(csv_path, shp_path):
     return df_telemark
 
 
-# --------------------------------------------------------------------------
 # SPATIAL UTILITIES
-# --------------------------------------------------------------------------
-
 def find_nearest_bus(x, y, buses_df, max_dist=None):
     """Find nearest bus to point (x, y). Returns (bus_id, distance_m)."""
     if x is None or y is None:
@@ -496,10 +474,7 @@ def assign_kommune(x, y, kommune_df):
     return None, None
 
 
-# --------------------------------------------------------------------------
 # NETWORK BUILDING
-# --------------------------------------------------------------------------
-
 def create_buses(stations_df, kommune_df):
     """Create bus definitions from transformer stations."""
     buses = stations_df.copy()
@@ -687,10 +662,7 @@ def identify_transformer_buses(buses_df):
     return trafo_list
 
 
-# --------------------------------------------------------------------------
 # LINE SEGMENT MERGING
-# --------------------------------------------------------------------------
-
 def merge_line_segments(lines_df):
     """
     Merge multi-segment lines (e.g., "Bolvik-Tørdal 1 del 1" + "del 4" + "del 5")
@@ -733,11 +705,11 @@ def merge_line_segments(lines_df):
         segs = lines_df.loc[indices]
 
         if len(indices) == 1:
-            # Single segment — pass through unchanged
+            # Single segment - pass through unchanged
             merged_rows.append(lines_df.loc[indices[0]].to_dict())
             continue
 
-        # Multi-segment group — merge
+        # Multi-segment group - merge
         total_merged_multi += len(indices)
 
         # Use first segment's metadata as base
@@ -817,14 +789,14 @@ def add_external_grid_connections(network, bus_registry):
         print("  No external buses found!")
         return
 
-    # Buses into hydro-rich NO2 west (Rogaland/Agder) — these cannot realistically
+    # Buses into hydro-rich NO2 west (Rogaland/Agder) - these cannot realistically
     # absorb Telemark's hydro surplus, so export is blocked (import still allowed).
     # Represents NO2-internal congestion not captured at hourly resolution.
     IMPORT_ONLY_BUSES = {
-        'EXT_Rjukan',    # Kvilldal-Rjukan 420 kV → Ulla-Førre / Rogaland
-        'EXT_Kvanndal',  # → Sira-Kvina / Rogaland
-        'EXT_Førre',     # → Ulla-Førre / Rogaland
-        'EXT_Holen',     # → Otra / Setesdalen
+        'EXT_Rjukan',    # Kvilldal-Rjukan 420 kV -> Ulla-Førre / Rogaland
+        'EXT_Kvanndal',  # -> Sira-Kvina / Rogaland
+        'EXT_Førre',     # -> Ulla-Førre / Rogaland
+        'EXT_Holen',     # -> Otra / Setesdalen
     }
 
     for bus in ext_buses:
@@ -832,13 +804,13 @@ def add_external_grid_connections(network, bus_registry):
 
         # Capacity matches the line thermal limit (line is the bottleneck)
         if v_nom >= 400:
-            p_nom = 1500  # MW — matches 420 kV line s_nom
+            p_nom = 1500  # MW - matches 420 kV line s_nom
         elif v_nom >= 200:
-            p_nom = 1000  # MW — matches 300 kV line s_nom
+            p_nom = 1000  # MW - matches 300 kV line s_nom
         elif v_nom >= 100:
-            p_nom = 280   # MW — matches 132 kV line s_nom
+            p_nom = 280   # MW - matches 132 kV line s_nom
         else:
-            p_nom = 100   # MW — matches 66 kV line s_nom
+            p_nom = 100   # MW - matches 66 kV line s_nom
 
         p_min_pu = 0 if bus in IMPORT_ONLY_BUSES else -1
 
@@ -986,9 +958,7 @@ def inspect_connected_components(network):
 
     components = sorted(components, key=len, reverse=True)
 
-    print("\n" + "=" * 60)
-    print("CONNECTED COMPONENT DETAILS")
-    print("=" * 60)
+    print("\nConnected component details")
     for i, comp in enumerate(components, 1):
         print(f"\nComponent {i} ({len(comp)} buses):")
         print(", ".join(sorted(comp)))
@@ -1003,13 +973,9 @@ def build_network(buses_df, transmission_lines, regional_lines,
     network = pypsa.Network()
     network.set_snapshots(pd.date_range("2024-01-01", periods=1, freq="h"))
 
-    print("\n" + "=" * 60)
-    print("BUILDING NETWORK TOPOLOGY")
-    print("=" * 60)
+    print("\nBuilding network topology")
 
-    # ------------------------------------------------------------------
     # 1. Combine and merge multi-segment lines
-    # ------------------------------------------------------------------
     all_lines = pd.concat([transmission_lines, regional_lines],
                           ignore_index=True)
     print(f"\nTotal line segments: {len(all_lines)}")
@@ -1017,9 +983,7 @@ def build_network(buses_df, transmission_lines, regional_lines,
     print("\nMerging multi-segment lines...")
     all_lines = merge_line_segments(all_lines)
 
-    # ------------------------------------------------------------------
     # 2. Match line endpoints to buses
-    # ------------------------------------------------------------------
     print("\nMatching line endpoints to stations...")
     all_lines, ext_buses = match_lines_to_buses(all_lines, buses_df)
     all_lines = clean_all_lines(all_lines)
@@ -1036,15 +1000,11 @@ def build_network(buses_df, transmission_lines, regional_lines,
     buses_to_drop_from_raw = set(SAFE_REMOVE_BUSES) | set(BUS_REMAP.keys()) | {'UNNAMED'}
     buses_df = remove_buses_from_buses_df(buses_df, buses_to_drop_from_raw)
     
-    # ------------------------------------------------------------------
     # 3. Determine bus voltage levels
-    # ------------------------------------------------------------------
     print("Determining bus voltage levels...")
     buses_df = determine_bus_voltage(buses_df, all_lines)
 
-    # ------------------------------------------------------------------
     # 4. Add buses (split multi-voltage stations into sub-buses)
-    # ------------------------------------------------------------------
     print(f"\nAdding {len(buses_df)} buses...")
     bus_registry = {}  # maps (bus_id, voltage) -> pypsa_bus_name
 
@@ -1071,9 +1031,7 @@ def build_network(buses_df, transmission_lines, regional_lines,
     print(f"  {len(network.buses)} PyPSA buses "
           f"(including sub-buses for multi-voltage stations)")
 
-    # ------------------------------------------------------------------
     # 5. Add transformer links at multi-voltage stations
-    # ------------------------------------------------------------------
     trafo_list = identify_transformer_buses(buses_df)
     print(f"\nAdding {len(trafo_list)} transformer links...")
 
@@ -1103,9 +1061,7 @@ def build_network(buses_df, transmission_lines, regional_lines,
             network.remove("Link", link)
         print(f"  Removed {len(orphan_links)} orphan links: {orphan_links}")
 
-    # ------------------------------------------------------------------
     # 6. Add lines
-    # ------------------------------------------------------------------
     def resolve_bus(bus_id, voltage):
         key = (bus_id, voltage)
         if key in bus_registry:
@@ -1150,10 +1106,7 @@ def build_network(buses_df, transmission_lines, regional_lines,
 
     print(f"  {line_count} lines added ({skipped} skipped)")
     
-    # ------------------------------------------------------------------
     # 6B. Add manually restored internal lines
-    # ------------------------------------------------------------------
-    
     # Missing 132 kV line: TINNESGATA - Såheim (ca. 50 km)
     # Note: bus is still named Hydro_Rjukan_Næringspark here; renamed to Såheim_132 later
     if 'TINNESGATA' in network.buses.index and 'Hydro_Rjukan_Næringspark' in network.buses.index:
@@ -1217,10 +1170,7 @@ def build_network(buses_df, transmission_lines, regional_lines,
             )
             print("  Added manual 420 kV line: Rjukan_420 - Vemorktoppen_420")
     
-    # ------------------------------------------------------------------
-    # 6C. Fix Grenland–Tørdal–Einangsmoen 132 kV corridor
-    # ------------------------------------------------------------------
-
+    # 6C. Fix Grenland-Tørdal-Einangsmoen 132 kV corridor
     # Remove misclassified lines in the corridor
     bad_corridor_lines = [
         "Bjørgedalen-Einangsmoen 1",
@@ -1235,7 +1185,7 @@ def build_network(buses_df, transmission_lines, regional_lines,
             removed_bad_corridor_lines += 1
 
     if removed_bad_corridor_lines > 0:
-        print(f"  Removed {removed_bad_corridor_lines} bad Grenland–Tørdal–Einangsmoen corridor lines")
+        print(f"  Removed {removed_bad_corridor_lines} bad Grenland-Tørdal-Einangsmoen corridor lines")
 
     # Add second parallel 132 kV circuit through Tørdal and SKRIMSDALEN
 
@@ -1311,12 +1261,9 @@ def build_network(buses_df, transmission_lines, regional_lines,
                      length=0.1)
         print("  Added manual cable: Opdalen - Sørtveit (underground)")
 
-    # ------------------------------------------------------------------
     # Bamble 300 kV bus and Bamble-Porsgrunn 300 kV line (NVE + OpenInfraMap)
-    # ------------------------------------------------------------------
     # NVE data has the 300 kV line but it was skipped because Bamble had no
     # 300 kV bus. OpenInfraMap confirms 420/300 kV transformer at Bamble.
-    # ------------------------------------------------------------------
     print("\n  Adding Bamble 300 kV level (OpenInfraMap verified)...")
 
     if 'Bamble_300' not in network.buses.index:
@@ -1342,12 +1289,9 @@ def build_network(buses_df, transmission_lines, regional_lines,
                      s_nom=1000, length=length_km)
         print("    Added 300 kV line: Bamble - Porsgrunn (10.3 km)")
 
-    # ------------------------------------------------------------------
     # Sørtveit correction (OpenInfraMap verified)
-    # ------------------------------------------------------------------
     # Sørtveit is 132 kV only. The 420 kV line (Hasle-Rød) and 300 kV line
     # (Rød-Tveiten) go directly to Rød, not through Sørtveit.
-    # ------------------------------------------------------------------
     print("\n  Correcting Sørtveit/Rød topology (OpenInfraMap verified)...")
 
     # Reroute Hasle-Rød 420 kV from Sørtveit_420 to Rød_420
@@ -1359,7 +1303,7 @@ def build_network(buses_df, transmission_lines, regional_lines,
                 network.lines.loc[line_name, 'bus0'] = 'Rød_420'
             else:
                 network.lines.loc[line_name, 'bus1'] = 'Rød_420'
-            print(f"    Rerouted {line_name} → Rød_420")
+            print(f"    Rerouted {line_name} -> Rød_420")
 
     # Remove Sørtveit transformers (420/300 and 300/132)
     for link_name in list(network.links.index):
@@ -1388,14 +1332,10 @@ def build_network(buses_df, transmission_lines, regional_lines,
         network.buses.loc['EXT_Rød', 'x'] = 237298
         network.buses.loc['EXT_Rød', 'y'] = 6585547
 
-    print("  Sørtveit corrected: 132 kV only, Hasle→Rød 420 kV, Tveiten→Rød 300 kV")
 
-    # ------------------------------------------------------------------
     # Vemorktoppen correction (OpenInfraMap verified)
-    # ------------------------------------------------------------------
     # Vemorktoppen is 300 kV only. The 420 kV line (Kvilldal-Rjukan)
     # goes directly to Rjukan, not through Vemorktoppen.
-    # ------------------------------------------------------------------
     print("\n  Correcting Vemorktoppen/Rjukan topology...")
 
     # Reroute Kvilldal-Rjukan from Vemorktoppen_420 to Rjukan_420
@@ -1403,14 +1343,14 @@ def build_network(buses_df, transmission_lines, regional_lines,
         bus0 = network.lines.loc[line_name, 'bus0']
         bus1 = network.lines.loc[line_name, 'bus1']
         if bus0 == 'Vemorktoppen_420' or bus1 == 'Vemorktoppen_420':
-            # Skip the manual Rjukan-Vemorktoppen line — will be removed
+            # Skip the manual Rjukan-Vemorktoppen line - will be removed
             if 'Vemorktoppen_420_manual' in line_name:
                 continue
             if bus0 == 'Vemorktoppen_420':
                 network.lines.loc[line_name, 'bus0'] = 'Rjukan_420'
             else:
                 network.lines.loc[line_name, 'bus1'] = 'Rjukan_420'
-            print(f"    Rerouted {line_name} → Rjukan_420")
+            print(f"    Rerouted {line_name} -> Rjukan_420")
 
     # Remove Rjukan-Vemorktoppen 420 kV manual line (no longer needed)
     if 'Rjukan_420_Vemorktoppen_420_manual' in network.lines.index:
@@ -1422,11 +1362,8 @@ def build_network(buses_df, transmission_lines, regional_lines,
         network.remove("Link", "TR_Vemorktoppen_420_300")
         print("    Removed transformer: TR_Vemorktoppen_420_300")
 
-    print("  Vemorktoppen corrected: 300 kV only, Kvilldal→Rjukan 420 kV direct")
 
-    # ------------------------------------------------------------------
     # Transformer capacity overrides (OpenInfraMap verified)
-    # ------------------------------------------------------------------
     transformer_overrides = {
         'TR_Rød_300_132': 1050,        # 250+300+200+300 MVA
         'TR_Grenland_420_132': 600,    # 2× 300 MVA
@@ -1437,11 +1374,9 @@ def build_network(buses_df, transmission_lines, regional_lines,
         if tr_name in network.links.index:
             old = network.links.loc[tr_name, 'p_nom']
             network.links.loc[tr_name, 'p_nom'] = capacity
-            print(f"    Transformer {tr_name}: {old:.0f} → {capacity} MVA")
+            print(f"    Transformer {tr_name}: {old:.0f} -> {capacity} MVA")
 
-    # ------------------------------------------------------------------
     # Herøya area detailed topology
-    # ------------------------------------------------------------------
     # Verified against Herøya Nett's regional grid schematic (SAMLE.DGN, 2010)
     # and clarification from the network operator (May 2026).
     #
@@ -1449,29 +1384,28 @@ def build_network(buses_df, transmission_lines, regional_lines,
     #   - Herøy (Muffe Hus)   : cable transition station, both 300 and 132 kV buses
     #   - Herøya 1 (FOI, B.378): Yara acid/fertilizer
     #   - Herøya 2 (FOII, B.105/134): legacy magnesium, fed only from Knardalstrand
-    #   - Herøya 3 (FOIII, B.95): 300/132 kV station, central node — 95 % of feed
+    #   - Herøya 3 (FOIII, B.95): 300/132 kV station, central node - 95 % of feed
     #   - Herøya 4 (FOIV, B.162): ammonia + Roligheten/Eramet reserve
     #
     # Connections (per Herøya Nett):
-    #   Porsgrunn  →  Herøy             : 1× 132 kV OHL + 1× 300 kV OHL
-    #   Herøy      →  Herøya 3           : 1× 132 kV cable + 1× 300 kV cable
+    #   Porsgrunn  ->  Herøy             : 1× 132 kV OHL + 1× 300 kV OHL
+    #   Herøy      ->  Herøya 3           : 1× 132 kV cable + 1× 300 kV cable
     #   Herøya 3   ↔  Herøya 1           : 1× 132 kV cable (FI-III 2)
     #   Herøya 3   ↔  Herøya 4           : 2× 132 kV cables (FIII-IV 3, 5)
     #   Herøya 4   ↔  Roligheten         : 1× 132 kV cable (ROE1)
     #   Roligheten ↔  Knardalstrand      : 1× 132 kV cable (KRo1)
-    #   Knardalstrand → Herøya 1         : 1× 132 kV undersea cable (KE6)
-    #   Knardalstrand → Herøya 2         : 4× 132 kV OHL (KMe 1+2, B01, B02, RØK1)
+    #   Knardalstrand -> Herøya 1         : 1× 132 kV undersea cable (KE6)
+    #   Knardalstrand -> Herøya 2         : 4× 132 kV OHL (KMe 1+2, B01, B02, RØK1)
     #   Herøya 3 internal: T31 + T35 transformers (300/132 kV)
-    # ------------------------------------------------------------------
     print("\n  Rebuilding Herøya area topology (Herøya Nett verified)...")
 
-    # Remove TR_Herøy_300_132 — Herøy (Muffe Hus) is a pure cable transition,
+    # Remove TR_Herøy_300_132 - Herøy (Muffe Hus) is a pure cable transition,
     # no inter-voltage transformer here. The 300/132 transformer sits at Herøya 3.
     if 'TR_Herøy_300_132' in network.links.index:
         network.remove("Link", "TR_Herøy_300_132")
         print("    Removed transformer: TR_Herøy_300_132 (transformer is at Herøya 3, not Herøy)")
 
-    # --- Buses ---
+    # Buses
     heroya3_xy = latlon_to_utm33(59.11712, 9.63384)
     knardalstrand_xy = latlon_to_utm33(59.12902, 9.60897)
     heroya4_xy = latlon_to_utm33(59.12331, 9.62289)   # was "Herøya_2a" (north Herøya site)
@@ -1496,11 +1430,11 @@ def build_network(buses_df, transmission_lines, regional_lines,
         for gen in list(network.generators.index):
             if network.generators.loc[gen, 'bus'] == old_bus:
                 network.generators.loc[gen, 'bus'] = new_bus
-                print(f"    Moved generator {gen}: {old_bus} → {new_bus}")
+                print(f"    Moved generator {gen}: {old_bus} -> {new_bus}")
         for ld in list(network.loads.index):
             if network.loads.loc[ld, 'bus'] == old_bus:
                 network.loads.loc[ld, 'bus'] = new_bus
-                print(f"    Moved load {ld}: {old_bus} → {new_bus}")
+                print(f"    Moved load {ld}: {old_bus} -> {new_bus}")
         if old_bus in network.buses.index:
             network.remove("Bus", old_bus)
             print(f"    Removed legacy bus: {old_bus}")
@@ -1514,13 +1448,13 @@ def build_network(buses_df, transmission_lines, regional_lines,
         bus1 = network.lines.loc[line_name, 'bus1']
         if bus0 == 'Roligheten_132' and bus1 not in ['Knardalstrand_132', 'Herøya_4_132']:
             network.lines.loc[line_name, 'bus0'] = 'Knardalstrand_132'
-            print(f"    Rerouted {line_name}: {bus0} → Knardalstrand_132")
+            print(f"    Rerouted {line_name}: {bus0} -> Knardalstrand_132")
         elif bus1 == 'Roligheten_132' and bus0 not in ['Knardalstrand_132', 'Herøya_4_132']:
             network.lines.loc[line_name, 'bus1'] = 'Knardalstrand_132'
-            print(f"    Rerouted {line_name}: {bus1} → Knardalstrand_132")
+            print(f"    Rerouted {line_name}: {bus1} -> Knardalstrand_132")
 
     # Drop any legacy intra-Herøya cables that don't match the corrected layout.
-    # Heroy_Heroya1_cable was a fictitious Herøy_132 → Herøya_1 cable —
+    # Heroy_Heroya1_cable was a fictitious Herøy_132 -> Herøya_1 cable -
     # in reality Herøya 1 is fed from Herøya 3, not directly from Muffe Hus.
     # Knardalstrand_Heroya2a_* lines never existed (they were a synthesised
     # split). Roligheten_Heroya2a_cable becomes Roligheten_Heroya4_cable.
@@ -1537,15 +1471,15 @@ def build_network(buses_df, transmission_lines, regional_lines,
             network.remove("Line", line_name)
             print(f"    Removed legacy line: {line_name}")
 
-    # --- Transformer at Herøya 3 (T31 + T35) ---
+    # Transformer at Herøya 3 (T31 + T35)
     if 'TR_Herøya_3_300_132' not in network.links.index:
         network.add("Link", "TR_Herøya_3_300_132",
                     bus0="Herøya_3_300", bus1="Herøya_3_132",
                     p_nom=800, p_min_pu=-1.0)
         print("    Added transformer: TR_Herøya_3_300_132 (800 MVA, bidirectional)")
 
-    # --- Cable parameters ---
-    # 132 kV underground cable defaults — pulled from LINE_PARAMS so the 3x
+    # Cable parameters
+    # 132 kV underground cable defaults - pulled from LINE_PARAMS so the 3x
     # regional-impedance calibration applied at the top of the file flows
     # through to these intra-Herøya cables too.
     cable_r_per_km = LINE_PARAMS[132]['r_per_km']
@@ -1557,31 +1491,31 @@ def build_network(buses_df, transmission_lines, regional_lines,
     cable_300_x_per_km = LINE_PARAMS[300]['x_per_km']
     cable_300_s_nom = LINE_PARAMS[300]['s_nom']
 
-    # Herøy_300 → Herøya_3_300: 300 kV cable (~0.4 km)
+    # Herøy_300 -> Herøya_3_300: 300 kV cable (~0.4 km)
     if 'Heroy_Heroya3_cable' not in network.lines.index:
         network.add("Line", "Heroy_Heroya3_cable",
                     bus0="Herøy_300", bus1="Herøya_3_300",
                     r=cable_300_r_per_km * 0.4, x=cable_300_x_per_km * 0.4,
                     s_nom=cable_300_s_nom, length=0.4)
-        print("    Added 300 kV cable: Herøy → Herøya 3 (~0.4 km)")
+        print("    Added 300 kV cable: Herøy -> Herøya 3 (~0.4 km)")
 
-    # Herøy_132 → Herøya_3_132: 132 kV cable (~0.4 km, parallel to the 300 kV)
+    # Herøy_132 -> Herøya_3_132: 132 kV cable (~0.4 km, parallel to the 300 kV)
     if 'Heroy_Heroya3_132_cable' not in network.lines.index:
         network.add("Line", "Heroy_Heroya3_132_cable",
                     bus0="Herøy_132", bus1="Herøya_3_132",
                     r=cable_r_per_km * 0.4, x=cable_x_per_km * 0.4,
                     s_nom=cable_s_nom, length=0.4)
-        print("    Added 132 kV cable: Herøy → Herøya 3 (~0.4 km)")
+        print("    Added 132 kV cable: Herøy -> Herøya 3 (~0.4 km)")
 
-    # Herøya_3_132 → Herøya_1_132: 1 × 132 kV cable (~0.5 km, FI-III 2)
+    # Herøya_3_132 -> Herøya_1_132: 1 × 132 kV cable (~0.5 km, FI-III 2)
     if 'Heroya3_Heroya1_cable' not in network.lines.index:
         network.add("Line", "Heroya3_Heroya1_cable",
                     bus0="Herøya_3_132", bus1="Herøya_1_132",
                     r=cable_r_per_km * 0.5, x=cable_x_per_km * 0.5,
                     s_nom=cable_s_nom, length=0.5)
-        print("    Added 132 kV cable: Herøya 3 → Herøya 1 (~0.5 km, FI-III 2)")
+        print("    Added 132 kV cable: Herøya 3 -> Herøya 1 (~0.5 km, FI-III 2)")
 
-    # Herøya_3_132 → Herøya_4_132: 2 × 132 kV cables (~0.5 km, FIII-IV 3 & 5)
+    # Herøya_3_132 -> Herøya_4_132: 2 × 132 kV cables (~0.5 km, FIII-IV 3 & 5)
     for i in [1, 2]:
         name = f"Heroya3_Heroya4_cable_{i}"
         if name not in network.lines.index:
@@ -1589,9 +1523,9 @@ def build_network(buses_df, transmission_lines, regional_lines,
                         bus0="Herøya_3_132", bus1="Herøya_4_132",
                         r=cable_r_per_km * 0.5, x=cable_x_per_km * 0.5,
                         s_nom=cable_s_nom, length=0.5)
-    print("    Added 2 × 132 kV cables: Herøya 3 → Herøya 4 (FIII-IV 3 & 5)")
+    print("    Added 2 × 132 kV cables: Herøya 3 -> Herøya 4 (FIII-IV 3 & 5)")
 
-    # Knardalstrand → Herøya 2: 4 × 132 kV overhead lines (~1.1 km)
+    # Knardalstrand -> Herøya 2: 4 × 132 kV overhead lines (~1.1 km)
     for i in [1, 2, 3, 4]:
         name = f"Knardalstrand_Heroya2_line_{i}"
         if name not in network.lines.index:
@@ -1599,35 +1533,35 @@ def build_network(buses_df, transmission_lines, regional_lines,
                         bus0="Knardalstrand_132", bus1="Herøya_2_132",
                         r=cable_r_per_km * 1.1, x=cable_x_per_km * 1.1,
                         s_nom=cable_s_nom, length=1.1)
-    print("    Added 4 × 132 kV overhead lines: Knardalstrand → Herøya 2")
+    print("    Added 4 × 132 kV overhead lines: Knardalstrand -> Herøya 2")
 
-    # Knardalstrand → Roligheten: 1 × 132 kV cable (~0.6 km, KRo1)
+    # Knardalstrand -> Roligheten: 1 × 132 kV cable (~0.6 km, KRo1)
     if 'Knardalstrand_Roligheten_cable' not in network.lines.index:
         network.add("Line", "Knardalstrand_Roligheten_cable",
                     bus0="Knardalstrand_132", bus1="Roligheten_132",
                     r=cable_r_per_km * 0.6, x=cable_x_per_km * 0.6,
                     s_nom=cable_s_nom, length=0.6)
-        print("    Added 1 × 132 kV cable: Knardalstrand → Roligheten (KRo1)")
+        print("    Added 1 × 132 kV cable: Knardalstrand -> Roligheten (KRo1)")
 
-    # Roligheten → Herøya 4: 1 × 132 kV cable (~0.5 km, ROE1)
+    # Roligheten -> Herøya 4: 1 × 132 kV cable (~0.5 km, ROE1)
     if 'Roligheten_Heroya4_cable' not in network.lines.index:
         network.add("Line", "Roligheten_Heroya4_cable",
                     bus0="Roligheten_132", bus1="Herøya_4_132",
                     r=cable_r_per_km * 0.5, x=cable_x_per_km * 0.5,
                     s_nom=cable_s_nom, length=0.5)
-        print("    Added 1 × 132 kV cable: Roligheten → Herøya 4 (ROE1)")
+        print("    Added 1 × 132 kV cable: Roligheten -> Herøya 4 (ROE1)")
 
-    # Knardalstrand → Herøya 1: 1 × 132 kV undersea cable (~1.2 km, KE6)
+    # Knardalstrand -> Herøya 1: 1 × 132 kV undersea cable (~1.2 km, KE6)
     if 'Knardalstrand_Heroya1_cable' not in network.lines.index:
         network.add("Line", "Knardalstrand_Heroya1_cable",
                     bus0="Knardalstrand_132", bus1="Herøya_1_132",
                     r=cable_r_per_km * 1.2, x=cable_x_per_km * 1.2,
                     s_nom=cable_s_nom, length=1.2)
-        print("    Added 1 × 132 kV undersea cable: Knardalstrand → Herøya 1 (KE6)")
+        print("    Added 1 × 132 kV undersea cable: Knardalstrand -> Herøya 1 (KE6)")
 
     print("  Herøya area: 6 buses (incl. Herøy/Muffe Hus), 4 substations + transformer at Herøya 3")
         
-    # Brevik 24kV is the distribution bus at Brevik — connected internally
+    # Brevik 24kV is the distribution bus at Brevik - connected internally
     if 'Brevik_24kV' in network.buses.index and 'Brevik' in network.buses.index:
         network.add("Line", "Brevik_24kV_cable",
                      bus0="Brevik_24kV", bus1="Brevik",
@@ -1641,16 +1575,13 @@ def build_network(buses_df, transmission_lines, regional_lines,
         bus1 = network.lines.loc[line_name, 'bus1']
         if bus0 == 'Brevik_24kV' and bus1 == 'Langesund':
             network.lines.loc[line_name, 'bus0'] = 'Brevik'
-            print(f"  Rerouted {line_name}: Brevik_24kV → Brevik (132 kV)")
+            print(f"  Rerouted {line_name}: Brevik_24kV -> Brevik (132 kV)")
         elif bus1 == 'Brevik_24kV' and bus0 == 'Langesund':
             network.lines.loc[line_name, 'bus1'] = 'Brevik'
-            print(f"  Rerouted {line_name}: Brevik_24kV → Brevik (132 kV)")
+            print(f"  Rerouted {line_name}: Brevik_24kV -> Brevik (132 kV)")
 
-    # ------------------------------------------------------------------
     # Voll / Bolvik / Grenland 132 kV line corrections
-    # ------------------------------------------------------------------
     # Voll should only have: 2× G4 lines to Grenland_132 + 1 line to Haugholt
-    # ------------------------------------------------------------------
     print("\n  Correcting Voll/Bolvik area lines...")
 
     # Remove Bolvik - Herum (dead-end spur, no visible connection at Herum)
@@ -1658,35 +1589,32 @@ def build_network(buses_df, transmission_lines, regional_lines,
         network.remove("Line", "Bolvik - Herum")
         print("    Removed line: Bolvik - Herum (dead-end spur)")
 
-    # Bolvik - Rafnes del 1: Grenland_132 → Voll → should be Grenland_132 → Rønningen
+    # Bolvik - Rafnes del 1: Grenland_132 -> Voll -> should be Grenland_132 -> Rønningen
     if 'Bolvik - Rafnes del 1' in network.lines.index:
         network.lines.loc['Bolvik - Rafnes del 1', 'bus1'] = 'RØNNINGEN_TRANSFORMATORSTASJON'
-        print("    Rerouted Bolvik - Rafnes del 1: Voll → RØNNINGEN_TRANSFORMATORSTASJON")
+        print("    Rerouted Bolvik - Rafnes del 1: Voll -> RØNNINGEN_TRANSFORMATORSTASJON")
 
     # "Knardalstrand - Rafnes" in the NVE shapefile is actually the second
-    # circuit of the Bolvik → Rafnes corridor — the line passes through Bolvik
-    # switching station (= Grenland_132 in this model). The Knardalstrand →
-    # Bolvik portion is already represented by "Bolvik –Knardalstrand 1./2.".
+    # circuit of the Bolvik -> Rafnes corridor - the line passes through Bolvik
+    # switching station (= Grenland_132 in this model). The Knardalstrand ->
+    # Bolvik portion is already represented by "Bolvik -Knardalstrand 1./2.".
     # Retarget bus0 to Grenland_132 and rename to match the existing convention.
     if 'Knardalstrand - Rafnes' in network.lines.index:
         network.lines.loc['Knardalstrand - Rafnes', 'bus0'] = 'Grenland_132'
         network.lines.loc['Knardalstrand - Rafnes', 'bus1'] = 'RØNNINGEN_TRANSFORMATORSTASJON'
         network.lines.rename(index={'Knardalstrand - Rafnes': 'Bolvik - Rafnes del 2'},
                              inplace=True)
-        print("    Renamed Knardalstrand - Rafnes → Bolvik - Rafnes del 2 "
-              "(Grenland_132 → RØNNINGEN_TRANSFORMATORSTASJON)")
+        print("    Renamed Knardalstrand - Rafnes -> Bolvik - Rafnes del 2 "
+              "(Grenland_132 -> RØNNINGEN_TRANSFORMATORSTASJON)")
 
-    # ------------------------------------------------------------------
     # Såheim / Frøystul / Hydro Rjukan Næringspark area
-    # ------------------------------------------------------------------
     # Hydro_Rjukan_Næringspark (from NVE) is actually Såheim transformer
     # station. Hydro Rjukan Næringspark is a separate bus 1 km away.
     # Frøystul kraftverk has its own 132 kV transformer station connected
     # to Såheim.
-    # ------------------------------------------------------------------
     print("\n  Rebuilding Såheim/Frøystul area topology...")
 
-    # Rename Hydro_Rjukan_Næringspark → Såheim_132
+    # Rename Hydro_Rjukan_Næringspark -> Såheim_132
     if 'Hydro_Rjukan_Næringspark' in network.buses.index:
         old_xy = (network.buses.loc['Hydro_Rjukan_Næringspark', 'x'],
                   network.buses.loc['Hydro_Rjukan_Næringspark', 'y'])
@@ -1712,7 +1640,7 @@ def build_network(buses_df, transmission_lines, regional_lines,
                 network.links.loc[link, 'bus1'] = 'Såheim_132'
 
         network.remove("Bus", "Hydro_Rjukan_Næringspark")
-        print("    Renamed Hydro_Rjukan_Næringspark → Såheim_132")
+        print("    Renamed Hydro_Rjukan_Næringspark -> Såheim_132")
 
     # Add Hydro Rjukan Næringspark as separate bus, 1 km from Såheim
     saheim_xy = (network.buses.loc['Såheim_132', 'x'],
@@ -1723,13 +1651,13 @@ def build_network(buses_df, transmission_lines, regional_lines,
                     x=hydro_rjukan_xy[0], y=hydro_rjukan_xy[1])
         print("    Added bus: Hydro_Rjukan_Næringspark (132 kV)")
 
-    # Såheim → Hydro Rjukan Næringspark: 132 kV line (1 km)
+    # Såheim -> Hydro Rjukan Næringspark: 132 kV line (1 km)
     if 'Saheim_Hydro_Rjukan_line' not in network.lines.index:
         r, x, s_nom = compute_line_impedance(132, 1000)
         network.add("Line", "Saheim_Hydro_Rjukan_line",
                     bus0="Såheim_132", bus1="Hydro_Rjukan_Næringspark",
                     r=r, x=x, s_nom=s_nom, length=1.0)
-        print("    Added 132 kV line: Såheim → Hydro Rjukan Næringspark (1 km)")
+        print("    Added 132 kV line: Såheim -> Hydro Rjukan Næringspark (1 km)")
 
     # Add Frøystul_132 bus
     froystul_xy = latlon_to_utm33(59.82469, 8.34610)
@@ -1738,28 +1666,23 @@ def build_network(buses_df, transmission_lines, regional_lines,
                     x=froystul_xy[0], y=froystul_xy[1])
         print("    Added bus: Frøystul_132")
 
-    # Frøystul → Såheim: 132 kV line (15 km)
+    # Frøystul -> Såheim: 132 kV line (15 km)
     if 'Froystul_Saheim_line' not in network.lines.index:
         r, x, s_nom = compute_line_impedance(132, 15000)
         network.add("Line", "Froystul_Saheim_line",
                     bus0="Frøystul_132", bus1="Såheim_132",
                     r=r, x=x, s_nom=s_nom, length=15.0)
-        print("    Added 132 kV line: Frøystul → Såheim (15 km)")
+        print("    Added 132 kV line: Frøystul -> Såheim (15 km)")
 
     # Move Frøystul generator from Vemorktoppen_300 to Frøystul_132
     if 'HYDRO_Frøystul' in network.generators.index:
         network.generators.loc['HYDRO_Frøystul', 'bus'] = 'Frøystul_132'
-        print("    Moved HYDRO_Frøystul: Vemorktoppen_300 → Frøystul_132")
+        print("    Moved HYDRO_Frøystul: Vemorktoppen_300 -> Frøystul_132")
 
-    print("  Såheim/Frøystul area rebuilt")
-
-    # ------------------------------------------------------------------
     # Mår switching station (132 kV)
-    # ------------------------------------------------------------------
     # Mår is the main 132 kV switching station near Rjukan. All 132 kV
     # lines and local hydro generators connect here. Rjukan_132 only has
     # two 132 kV lines to Mår and the 420/132 transformer.
-    # ------------------------------------------------------------------
     print("\n  Adding Mår switching station...")
 
     maar_xy = latlon_to_utm33(59.88402, 8.67789)
@@ -1773,12 +1696,12 @@ def build_network(buses_df, transmission_lines, regional_lines,
         bus1 = network.lines.loc[line_name, 'bus1']
         if bus1 == 'Rjukan_132' and 'Mår' in line_name:
             network.lines.loc[line_name, 'bus1'] = 'Mår_132'
-            print(f"    Rerouted {line_name}: Rjukan_132 → Mår_132")
+            print(f"    Rerouted {line_name}: Rjukan_132 -> Mår_132")
         elif bus0 == 'Rjukan_132' and 'Mår' in line_name:
             network.lines.loc[line_name, 'bus0'] = 'Mår_132'
-            print(f"    Rerouted {line_name}: Rjukan_132 → Mår_132")
+            print(f"    Rerouted {line_name}: Rjukan_132 -> Mår_132")
 
-    # Add 2× 132 kV lines: Mår → Rjukan (~0.15 km each)
+    # Add 2× 132 kV lines: Mår -> Rjukan (~0.15 km each)
     for i in [1, 2]:
         name = f"Maar_Rjukan_132_{i}"
         if name not in network.lines.index:
@@ -1786,24 +1709,19 @@ def build_network(buses_df, transmission_lines, regional_lines,
             network.add("Line", name,
                         bus0="Mår_132", bus1="Rjukan_132",
                         r=r, x=x, s_nom=s_nom, length=0.15)
-    print("    Added 2 × 132 kV lines: Mår → Rjukan (0.15 km)")
+    print("    Added 2 × 132 kV lines: Mår -> Rjukan (0.15 km)")
 
     # Move all hydro generators from Rjukan_132 to Mår_132
     rjukan_generators = [gen for gen in network.generators.index
                          if network.generators.loc[gen, 'bus'] == 'Rjukan_132']
     for gen in rjukan_generators:
         network.generators.loc[gen, 'bus'] = 'Mår_132'
-        print(f"    Moved {gen}: Rjukan_132 → Mår_132")
+        print(f"    Moved {gen}: Rjukan_132 -> Mår_132")
 
-    print("  Mår switching station added")
-
-    # ------------------------------------------------------------------
     # Gromstul koblingsstasjon (132 kV switching station for datacenter)
-    # ------------------------------------------------------------------
     # Built by Lede for datacenter at Gromstul, ~1 km from Rød.
     # Splits existing Hjartdøla-Rød line and adds connections to Rød
     # and Svelgfoss/Tinnesgata.
-    # ------------------------------------------------------------------
     print("\n  Adding Gromstul koblingsstasjon (132 kV)...")
 
     gromstul_xy = latlon_to_utm33(59.27052, 9.53242)
@@ -1832,15 +1750,13 @@ def build_network(buses_df, transmission_lines, regional_lines,
     if 'Rod_Gromstul_132' in network.lines.index:
         network.remove("Line", "Rod_Gromstul_132")
 
-    # Gromstul → Tinnesgata/Svelgfoss (~53.5 km)
+    # Gromstul -> Tinnesgata/Svelgfoss (~53.5 km)
     if 'Gromstul_Tinnesgata_132' not in network.lines.index:
         network.add("Line", "Gromstul_Tinnesgata_132",
                      bus0="Gromstul_132", bus1="TINNESGATA",
                      r=r132 * 53.5, x=x132 * 53.5,
                      s_nom=280, length=53.5)
         print("    Added 132 kV line: Gromstul - Tinnesgata (53.5 km)")
-
-    print("  Gromstul: 1 new bus, 4 connections added")
 
     # Nordagutu - Tinnesgata 132 kV via Grønvollfoss (NVE data)
     # Grønvollfoss-Nordagutu ~30.2 km + Grønvollfoss-Svelgfoss ~11.9 km = 42.1 km
@@ -1925,7 +1841,7 @@ def build_network(buses_df, transmission_lines, regional_lines,
         if gen_name in network.generators.index:
             old_bus = network.generators.loc[gen_name, 'bus']
             network.generators.loc[gen_name, 'bus'] = new_bus
-            print(f"    Moved {gen_name}: {old_bus} → {new_bus}")
+            print(f"    Moved {gen_name}: {old_bus} -> {new_bus}")
 
     # Tokke - Flesaker 300 kV line (NVE data, 115 km, skipped during parsing)
     if 'Tokke_Flesaker_300' not in network.lines.index:
@@ -1945,20 +1861,17 @@ def build_network(buses_df, transmission_lines, regional_lines,
                      s_nom=280, length=3.6)
         print("  Added manual cable: Moflata - Århus (underground)")
 
-    # ------------------------------------------------------------------
     # Hauen-Klyve-Knardalstrand correction (OpenInfraMap verified)
-    # ------------------------------------------------------------------
-    # Both 132 kV lines run Hauen→Klyve→Knardalstrand in parallel.
-    # 'Meen - Knardalstrand' incorrectly goes Hauen→Knardalstrand directly.
-    # ------------------------------------------------------------------
+    # Both 132 kV lines run Hauen->Klyve->Knardalstrand in parallel.
+    # 'Meen - Knardalstrand' incorrectly goes Hauen->Knardalstrand directly.
     print("\n  Correcting Hauen-Klyve-Knardalstrand topology...")
 
     # Reroute 'Meen - Knardalstrand' from Knardalstrand_132 to Klyve
     if 'Meen - Knardalstrand' in network.lines.index:
         network.lines.loc['Meen - Knardalstrand', 'bus0'] = 'Klyve'
-        print("    Rerouted Meen - Knardalstrand: Knardalstrand_132 → Klyve")
+        print("    Rerouted Meen - Knardalstrand: Knardalstrand_132 -> Klyve")
 
-    # Add second parallel Klyve→Knardalstrand line
+    # Add second parallel Klyve->Knardalstrand line
     if 'Klyve_Knardalstrand_2' not in network.lines.index:
         # Use same parameters as existing Knardalstrand - Klyve line
         ref = network.lines.loc['Knardalstrand - Klyve']
@@ -1971,9 +1884,7 @@ def build_network(buses_df, transmission_lines, regional_lines,
     # Build cleaned bus dataframe for generation assignment
     buses_df_active = get_active_buses_df_for_generation(buses_df, network)
 
-    # ------------------------------------------------------------------
     # 7. Add hydro generators
-    # ------------------------------------------------------------------
     print("\nAdding hydro generators...")
     gen_count = 0
     for _, plant in hydro_df.iterrows():
@@ -2005,9 +1916,7 @@ def build_network(buses_df, transmission_lines, regional_lines,
     print(f"  {gen_count} hydro generators "
           f"({hydro_df['capacity_mw'].sum():.0f} MW)")
     
-    # ------------------------------------------------------------------
     # 7B. Hardcoded hydro bus remapping
-    # ------------------------------------------------------------------
     remap_count = 0
 
     # Remap hydro attached to problem buses through bus-level remap
@@ -2029,9 +1938,7 @@ def build_network(buses_df, transmission_lines, regional_lines,
     if remap_count > 0:
         print(f"  Remapped {remap_count} hydro generators to cleaned buses")
 
-    # ------------------------------------------------------------------
     # 8. Add solar generators
-    # ------------------------------------------------------------------
     if len(solar_df) > 0:
         print("\nAdding solar generators...")
         for _, plant in solar_df.iterrows():
@@ -2055,9 +1962,7 @@ def build_network(buses_df, transmission_lines, regional_lines,
 
         print(f"  {solar_df['capacity_mw'].sum():.0f} MW solar")
     
-    # ------------------------------------------------------------------
     # 8B. Final bus cleanup before external grid
-    # ------------------------------------------------------------------
     final_remove = [b for b in SAFE_REMOVE_BUSES if b in network.buses.index]
     if final_remove:
         remove_network_buses_and_components(network, final_remove)
@@ -2071,9 +1976,7 @@ def build_network(buses_df, transmission_lines, regional_lines,
     if 'UNNAMED' in network.buses.index:
         remove_network_buses_and_components(network, ['UNNAMED'])
     
-    # ------------------------------------------------------------------
     # 8C. Remove any remaining isolated buses before external grid
-    # ------------------------------------------------------------------
     connected = (
         set(network.lines['bus0']) | set(network.lines['bus1']) |
         set(network.links['bus0']) | set(network.links['bus1'])
@@ -2085,9 +1988,7 @@ def build_network(buses_df, transmission_lines, regional_lines,
         print("  " + ", ".join(isolated_final))
         remove_network_buses_and_components(network, isolated_final)
 
-    # ------------------------------------------------------------------
     # 8D. Scale hydro + solar to installed Telemark capacity
-    # ------------------------------------------------------------------
     # Run after all bus cleanup so dropped generators don't dilute the total.
     # - Hydro: NVE registry sums to ~2677 MW, reported installed is 2685.7 MW
     # - Solar: NVE registry covers only the two largest plants (~19.5 MW),
@@ -2097,18 +1998,14 @@ def build_network(buses_df, transmission_lines, regional_lines,
         current = network.generators.loc[mask, 'p_nom'].sum()
         if current > 0:
             network.generators.loc[mask, 'p_nom'] *= target / current
-            print(f"  Scaled {carrier}: {current:.1f} → "
+            print(f"  Scaled {carrier}: {current:.1f} -> "
                   f"{network.generators.loc[mask, 'p_nom'].sum():.1f} MW "
                   f"(target {target:.1f})")
 
-    # ------------------------------------------------------------------
     # 9. Add external grid connections
-    # ------------------------------------------------------------------
     add_external_grid_connections(network, bus_registry)
 
-    # ------------------------------------------------------------------
     # 10. Cap Herøya peninsula 132 kV reserve cables at 10 % utilisation
-    # ------------------------------------------------------------------
     # Per Herøya nett (grid operator): 95 % of peninsula consumption is
     # supplied via the 300 kV (future 420 kV) corridor from Porsgrunn
     # -> Herøy -> Herøya 3, where the Herøya 3 transformer steps down
@@ -2126,12 +2023,12 @@ def build_network(buses_df, transmission_lines, regional_lines,
     #   - Knardalstrand -> Roligheten (operator: Roligheten primary
     #          supply is from Herøya 4 via the inter-peninsula cable;
     #          Knardalstrand path is reserve)
-    # The 4 Knardalstrand -> Herøya 2 lines are not capped — Herøya 2
+    # The 4 Knardalstrand -> Herøya 2 lines are not capped - Herøya 2
     # is a dead-end industrial bus (small residual load from the
     # closed magnesium plant), so the lines can only carry Herøya 2's
     # own load and cannot serve as transit. The Klyve <-> Knardalstrand
     # and Bolvik <-> Knardalstrand 132 kV cables are likewise untouched
-    # — they are part of the regional 132 kV ring serving the broader
+    # - they are part of the regional 132 kV ring serving the broader
     # Skien-Grenland area, not peninsula-entry cables.
     PENINSULA_132KV_BACKUP_CABLES = [
         'Porsgrunn - Muffehus(Herøy)',
@@ -2147,15 +2044,9 @@ def build_network(buses_df, transmission_lines, regional_lines,
     return network, buses_df, all_lines, bus_registry
 
 
-# --------------------------------------------------------------------------
-# NETWORK INSPECTION
-# --------------------------------------------------------------------------
-
 def inspect_network(network):
     """Print detailed topology summary."""
-    print("\n" + "=" * 60)
-    print("NETWORK TOPOLOGY SUMMARY")
-    print("=" * 60)
+    print("\nNetwork topology summary")
 
     print("\n  Components:")
     print(f"    Buses:            {len(network.buses)}")
@@ -2191,7 +2082,7 @@ def inspect_network(network):
                  set(network.links['bus0']) | set(network.links['bus1']))
     isolated = set(network.buses.index) - connected
     if isolated:
-        print(f"\n  ⚠ {len(isolated)} isolated buses (no connections):")
+        print(f"\n  WARNING: {len(isolated)} isolated buses (no connections):")
         for b in sorted(isolated):
             v = network.buses.loc[b, 'v_nom']
             print(f"      {b} ({int(v)} kV)")
@@ -2261,17 +2152,10 @@ def export_network(network, buses_df, output_dir="telemark_pypsa_export"):
     print(f"  Bus metadata exported to {output_dir}/bus_metadata.csv")
 
 
-# --------------------------------------------------------------------------
-# MAIN
-# --------------------------------------------------------------------------
-
 def main():
-    print("=" * 60)
-    print("TELEMARK POWER GRID - NETWORK TOPOLOGY")
-    print("=" * 60)
+    print("Telemark power grid - network topology")
 
-    # --- Load data ---
-    print("\n--- Loading data ---\n")
+    print("\nLoading data\n")
 
     print("Transformer stations:")
     stations = load_transformer_stations(TRANSFORMER_CSV)
@@ -2293,33 +2177,22 @@ def main():
     print("\nKommune boundaries:")
     kommuner = load_kommune_boundaries(KOMMUNE_CSV, KOMMUNE_SHP)
 
-    # --- Build topology ---
-    print("\n--- Creating buses ---")
+    print("\nCreating buses")
     buses = create_buses(stations, kommuner)
 
     network, buses, all_lines, bus_registry = build_network(
         buses, transmission, regional, hydro, solar
     )
 
-    # --- Inspect ---
+    # Inspect
     inspect_network(network)
     inspect_connected_components(network)
 
-    # --- Export ---
-    print("\n--- Exporting ---")
+    print("\nExporting")
     export_network(network, buses,
                    output_dir=str(Path.home() / "Documents" / "MasterThesis" / "Telemark_Model" / "telemark_pypsa_export"))
 
-    print("\n" + "=" * 60)
-    print("NETWORK TOPOLOGY COMPLETE")
-    print("=" * 60)
-    print("\nNext steps:")
-    print("  1. Review the topology (isolated buses, sub-networks)")
-    print("  2. Decide on aggregation strategy")
-    print("  3. Add external grid connections for power exchange")
-    print("  4. Add loads from municipal consumption data")
-    print("  5. Define generation scenarios (nuclear, solar, etc.)")
-    print("  6. Run power flow / OPF")
+    print("\nNetwork topology complete")
 
     return network, buses, all_lines, bus_registry
 

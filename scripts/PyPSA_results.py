@@ -1,17 +1,8 @@
-# -*- coding: utf-8 -*-
 """
-Telemark Power Grid - Thesis Result Outputs
-===========================================
+Figures and tables for the thesis report. Reads only from `results/` and
+`results/futureGrid/` CSVs - does not reload PyPSA network objects.
 
-Produces the figures and tables used in the thesis report.
-Reads only from `results/` and `results/futureGrid/` CSVs — does not
-reload PyPSA network objects.
-
-Run: python scripts/PyPSA_results.py
 Output: results/thesis/ and results/futureGrid/thesis/
-
-Author: Daniel James Whiting
-Date: 2026c
 """
 
 from pathlib import Path
@@ -112,10 +103,7 @@ GRIDS = {
 }
 
 
-# ---------------------------------------------------------------------------
 # Dispatch stacked area plots
-# ---------------------------------------------------------------------------
-
 DISPATCH_COLORS = {
     'solar':   '#F4C430',
     'nuclear': '#A23B72',
@@ -150,7 +138,7 @@ def write_dispatch_plots(results_dir: Path) -> None:
     scaled equally across all scenarios for visual comparability."""
     out_dir = results_dir / "thesis" / "dispatch"
     out_dir.mkdir(parents=True, exist_ok=True)
-    print("\n=== Dispatch plots ===")
+    print("\nDispatch plots")
 
     HOURS_PER_WEEK = 168
 
@@ -194,20 +182,17 @@ def write_dispatch_plots(results_dir: Path) -> None:
         ax.set_ylim(0, y_top)
         ax.set_ylabel('MW')
         ax.set_xlabel('Week of year')
-        ax.set_title(f"Weekly mean energy balance — {label}")
+        ax.set_title(f"Weekly mean energy balance - {label}")
         ax.legend(bbox_to_anchor=(0.0, -0.32, 1.0, 0.1), loc='lower center',
                   ncol=6, mode='expand', frameon=True)
         fig.tight_layout()
         out_path = out_dir / f"dispatch_{key}.png"
         fig.savefig(out_path, dpi=150, bbox_inches='tight')
         plt.close(fig)
-        print(f"  saved → {out_path.relative_to(BASE_DIR)}")
+        print(f"  saved: {out_path.relative_to(BASE_DIR)}")
 
 
-# ---------------------------------------------------------------------------
 # 3. Congestion
-# ---------------------------------------------------------------------------
-
 def _load_line_flows(results_dir: Path, key: str) -> pd.DataFrame | None:
     path = results_dir / f"lines-p0_{key}.csv"
     if not path.exists():
@@ -250,7 +235,7 @@ def write_congestion(grid_label: str, results_dir: Path) -> None:
     out_dir = results_dir / "thesis" / "congestion"
     out_dir.mkdir(parents=True, exist_ok=True)
 
-    print(f"\n=== Congestion — {grid_label} grid ===")
+    print(f"\nCongestion - {grid_label} grid")
 
     for key, label in SCENARIOS.items():
         loading = _loading_pct(results_dir, key)
@@ -263,7 +248,7 @@ def write_congestion(grid_label: str, results_dir: Path) -> None:
         peak_path = out_dir / f"peak_snapshot_{key}.csv"
         peak_table.to_csv(peak_path, index=False)
         print(f"  [{key}] peak demand hour: {peak_hour}")
-    print(f"  saved → {out_dir.relative_to(BASE_DIR)}")
+    print(f"  saved: {out_dir.relative_to(BASE_DIR)}")
 
 
 def _load_network_static(results_dir: Path):
@@ -319,7 +304,7 @@ def _plot_congestion_heatmap(
 
     # Compute congestion frequency + net annual flow direction per line.
     # Net flow direction: sign of the year-integrated signed flow. Positive
-    # means net energy went from bus0 → bus1; negative means bus1 → bus0.
+    # means net energy went from bus0 -> bus1; negative means bus1 -> bus0.
     line_data = {}
     for _, row in lines_df.iterrows():
         line_name = row['line']
@@ -343,7 +328,7 @@ def _plot_congestion_heatmap(
             'net_flow': net_signed_flow,
         }
 
-    # --- Figure ---
+    # Figure
     fig, ax = plt.subplots(1, 1, figsize=figsize)
     ax.set_facecolor('#F5F5F5')
 
@@ -361,7 +346,7 @@ def _plot_congestion_heatmap(
         ax.set_xlim(lon_min, lon_max)
         ax.set_ylim(lat_min, lat_max)
 
-    # Kommune boundaries — only label kommuner whose centroid sits inside the
+    # Kommune boundaries - only label kommuner whose centroid sits inside the
     # plotted extent so zoom views don't drift in stray distant labels.
     for km in kommune_polys:
         ax.fill(km['lons'], km['lats'], color='#EEEEEE',
@@ -488,13 +473,13 @@ def _plot_congestion_heatmap(
         mlines.Line2D([], [], color='#B71C1C', lw=3.5,
                       label='>90% loading ≥50% of hours'),
         mlines.Line2D([], [], color='#D32F2F', lw=3.0,
-                      label='>90% loading 10–50% of hours'),
+                      label='>90% loading 10-50% of hours'),
         mlines.Line2D([], [], color='#EF6C00', lw=2.5,
-                      label='>90% loading 1–10% of hours'),
+                      label='>90% loading 1-10% of hours'),
         mlines.Line2D([], [], color='#F9A825', lw=2.0,
                       label='>70% loading ≥10% of hours'),
         mlines.Line2D([], [], color='#FFD54F', lw=1.5,
-                      label='>70% loading 1–10% of hours'),
+                      label='>70% loading 1-10% of hours'),
         mlines.Line2D([], [], color='#A5D6A7', lw=1.0,
                       label='No significant congestion'),
     ]
@@ -503,9 +488,9 @@ def _plot_congestion_heatmap(
               title='Congestion frequency (8,784 hours)', title_fontsize=10,
               handletextpad=0.6, borderpad=0.5, labelspacing=0.4)
 
-    title_main = f'Congestion frequency — {label} ({grid_label} grid)'
+    title_main = f'Congestion frequency - {label} ({grid_label} grid)'
     if title_suffix:
-        title_main = f'{title_main} — {title_suffix}'
+        title_main = f'{title_main} - {title_suffix}'
     ax.set_title(title_main, fontsize=12, fontweight='bold', pad=8)
     ax.set_xlabel('Longitude', fontsize=11)
     ax.set_ylabel('Latitude', fontsize=11)
@@ -556,13 +541,13 @@ GRENLAND_ZOOM_RENAMES = {
 def write_congestion_maps(grid_label: str, results_dir: Path) -> None:
     out_dir = results_dir / "thesis" / "congestion"
     out_dir.mkdir(parents=True, exist_ok=True)
-    print(f"\n=== Congestion maps — {grid_label} grid ===")
+    print(f"\nCongestion maps - {grid_label} grid")
 
     # Full-Telemark view (one per scenario)
     for key in SCENARIOS:
         out_path = out_dir / f"congestion_map_{key}_{grid_label}.png"
         _plot_congestion_heatmap(results_dir, key, grid_label, out_path)
-        print(f"  saved → {out_path.relative_to(BASE_DIR)}")
+        print(f"  saved: {out_path.relative_to(BASE_DIR)}")
 
     # Grenland zoom (one per scenario) with substation labels.
     _, _, _, bus_latlon = _load_network_static(results_dir)
@@ -578,37 +563,34 @@ def write_congestion_maps(grid_label: str, results_dir: Path) -> None:
             title_suffix='Grenland zoom',
             figsize=(7.0, 7.0),
         )
-        print(f"  saved → {out_path.relative_to(BASE_DIR)}")
+        print(f"  saved: {out_path.relative_to(BASE_DIR)}")
 
 
-# ---------------------------------------------------------------------------
-# 3a2. Congested transmission corridors — selected from the congestion-
+# 3a2. Congested transmission corridors - selected from the congestion-
 #      frequency maps. Each corridor is a named list of constituent line
 #      names. Tier 1 = >90% loading in >=10% of hours (in >=1 scenario);
 #      Tier 2 = >90% loading in 1-10% of hours.
-# ---------------------------------------------------------------------------
-
 TELEMARK_CORRIDORS = {
     'current': {
-        'Rød–Porsgrunn (300 kV)':       (['Rød - Porsgrunn'], 1),
-        'Tokke–Flatin–Rød (300 kV)':    (['Tokke - T_Flatin (Rød)',
+        'Rød-Porsgrunn (300 kV)':       (['Rød - Porsgrunn'], 1),
+        'Tokke-Flatin-Rød (300 kV)':    (['Tokke - T_Flatin (Rød)',
                                           'T_Flatin - Rød'], 1),
-        'Rød–Grenland–Bamble (420 kV)': (['Grenland - Rød',
+        'Rød-Grenland-Bamble (420 kV)': (['Grenland - Rød',
                                           'Bamble - Grenland'], 1),
-        'Bamble–Arendal (420 kV)':      (['Arendal - Bamble'], 1),
-        'Rød–Tveiten (300 kV)':         (['Rod_Tveiten_300'], 1),
-        'Rød–Hasle (420 kV)':           (['Rød - Hasle'], 1),
-        'Rød–Holen (420 kV)':           (['Holen - Rød'], 2),
+        'Bamble-Arendal (420 kV)':      (['Arendal - Bamble'], 1),
+        'Rød-Tveiten (300 kV)':         (['Rod_Tveiten_300'], 1),
+        'Rød-Hasle (420 kV)':           (['Rød - Hasle'], 1),
+        'Rød-Holen (420 kV)':           (['Holen - Rød'], 2),
         'Rjukan transit (420 kV)':      (['Kvilldal - Rjukan',
                                           'Rjukan - Sylling'], 2),
     },
     'future': {
-        'Rød–Tveiten (420 kV, upgraded)': (['Rod_Tveiten_300'], 1),
-        'Rød–Hasle (420 kV)':             (['Rød - Hasle'], 1),
-        'Rød–Porsgrunn (420 kV)':         (['Rød - Porsgrunn'], 1),
+        'Rød-Tveiten (420 kV, upgraded)': (['Rod_Tveiten_300'], 1),
+        'Rød-Hasle (420 kV)':             (['Rød - Hasle'], 1),
+        'Rød-Porsgrunn (420 kV)':         (['Rød - Porsgrunn'], 1),
         'Rjukan transit (420 kV)':        (['Kvilldal - Rjukan',
                                             'Rjukan - Sylling'], 2),
-        'Reskjem–Rød (420 kV)':           (['Reskjem_Rød_420_future'], 2),
+        'Reskjem-Rød (420 kV)':           (['Reskjem_Rød_420_future'], 2),
     },
 }
 
@@ -617,7 +599,7 @@ TELEMARK_CORRIDORS = {
 # Each entry is (group_a_lines, group_b_lines); the two groups are shifted
 # to opposite sides of their common axis.
 CORRIDOR_OFFSET_GROUPS = [
-    (['Rod_Tveiten_300'], ['Rød - Hasle']),  # Rød–Tveiten vs Rød–EXT_Rød
+    (['Rod_Tveiten_300'], ['Rød - Hasle']),  # Rød-Tveiten vs Rød-EXT_Rød
 ]
 CORRIDOR_OFFSET_DEG = 0.016  # just enough to separate near-collinear lines
 
@@ -632,9 +614,9 @@ CORRIDOR_BUS_LABELS = {
     'Tokke': 'Tokke', 'Tokke_420': 'Tokke', 'Flatin': 'Flatin',
     'Grenland_420': 'Grenland', 'Bamble': 'Bamble',
     'Rjukan_420': 'Rjukan', 'Reskjem_420': 'Reskjem',
-    'EXT_Arendal': '→ Arendal', 'EXT_Tveiten': '→ Tveiten',
-    'EXT_Rød': '→ Hasle', 'EXT_Holen': '→ Holen',
-    'EXT_Rjukan': '→ Kvilldal', 'EXT_Sylling': '→ Sylling',
+    'EXT_Arendal': '-> Arendal', 'EXT_Tveiten': '-> Tveiten',
+    'EXT_Rød': '-> Hasle', 'EXT_Holen': '-> Holen',
+    'EXT_Rjukan': '-> Kvilldal', 'EXT_Sylling': '-> Sylling',
 }
 
 
@@ -690,12 +672,12 @@ def write_corridor_highlight_map(grid_label: str, results_dir: Path) -> None:
     """One PNG per grid: the Telemark network with the selected transmission
     corridors highlighted in a single colour, the rest of the grid faded to
     context. Corridors that are not congested in this grid (worst-scenario
-    >90 % share below the threshold) are themselves faded — so in the future
-    grid the upgraded Rød–Tveiten line shows up faded while Rød–EXT_Rød,
+    >90 % share below the threshold) are themselves faded - so in the future
+    grid the upgraded Rød-Tveiten line shows up faded while Rød-EXT_Rød,
     drawn offset beside it, stays solid."""
     out_dir = results_dir / "thesis" / "congestion"
     out_dir.mkdir(parents=True, exist_ok=True)
-    print(f"\n=== Corridor highlight map — {grid_label} grid ===")
+    print(f"\nCorridor highlight map - {grid_label} grid")
 
     corridors = TELEMARK_CORRIDORS[grid_label]
     buses_df, lines_df, links_df, bus_latlon = _load_network_static(results_dir)
@@ -719,7 +701,7 @@ def write_corridor_highlight_map(grid_label: str, results_dir: Path) -> None:
         ax.fill(km['lons'], km['lats'], color='#EEEEEE',
                 edgecolor='#BDBDBD', linewidth=0.5, zorder=1)
 
-    # All lines faded to grey context — skip offset-group lines so they are
+    # All lines faded to grey context - skip offset-group lines so they are
     # only drawn once, at their shifted position, in the corridor loop below.
     offset_lines = set(shifts.keys())
     for _, row in lines_df.iterrows():
@@ -739,7 +721,7 @@ def write_corridor_highlight_map(grid_label: str, results_dir: Path) -> None:
             ax.plot([lon0, lon1], [lat0, lat1], color='#CCCCCC',
                     linewidth=0.4, linestyle='--', alpha=0.4, zorder=2)
 
-    # Highlighted corridors — single colour where congested; corridors not
+    # Highlighted corridors - single colour where congested; corridors not
     # congested in this grid are drawn in the plain grey context style (the
     # offset still applies, so an upgraded line stays visible beside the
     # congested neighbour it used to overlap).
@@ -800,7 +782,7 @@ def write_corridor_highlight_map(grid_label: str, results_dir: Path) -> None:
     ax.legend(handles=legend_handles, loc='lower left', fontsize=9,
               framealpha=0.95, edgecolor='#CCCCCC',
               handletextpad=0.6, labelspacing=0.4)
-    ax.set_title(f'Congested transmission corridors — {grid_label} grid',
+    ax.set_title(f'Congested transmission corridors - {grid_label} grid',
                  fontsize=12, fontweight='bold', pad=8)
     ax.set_xlabel('Longitude', fontsize=11)
     ax.set_ylabel('Latitude', fontsize=11)
@@ -809,13 +791,10 @@ def write_corridor_highlight_map(grid_label: str, results_dir: Path) -> None:
     out_path = out_dir / f"corridor_highlight_map_{grid_label}.png"
     fig.savefig(out_path, dpi=200, bbox_inches='tight', facecolor='white')
     plt.close(fig)
-    print(f"  saved → {out_path.relative_to(BASE_DIR)}")
+    print(f"  saved: {out_path.relative_to(BASE_DIR)}")
 
 
-# ---------------------------------------------------------------------------
-# Case study — Bamble area peak/low demand-hour snapshots
-# ---------------------------------------------------------------------------
-
+# Case study - Bamble area peak/low demand-hour snapshots
 # Bamble bbox: Grenland_132/420 in the upper-left corner, Brevik_132 on
 # the right edge, Bamble_420 near the bottom edge. Captures the full
 # Bamble industrial-supply path from Grenland down through Rønningen.
@@ -884,7 +863,7 @@ def write_bamble_snapshot_maps(grid_label: str, results_dir: Path) -> None:
 
     out_dir = results_dir / "thesis" / "case_studies"
     out_dir.mkdir(parents=True, exist_ok=True)
-    print(f"\n=== Bamble snapshot maps — {grid_label} grid ===")
+    print(f"\nBamble snapshot maps - {grid_label} grid")
 
     buses_df, lines_df, links_df, bus_latlon = _load_network_static(results_dir)
     kommune_polys = load_kommune_polys()
@@ -988,9 +967,9 @@ def write_bamble_snapshot_maps(grid_label: str, results_dir: Path) -> None:
 
         legend_elements = [
             mlines.Line2D([], [], color='#A5D6A7', lw=1.5, label='< 20%'),
-            mlines.Line2D([], [], color='#4CAF50', lw=2.0, label='20–50%'),
-            mlines.Line2D([], [], color='#F9A825', lw=2.5, label='50–70%'),
-            mlines.Line2D([], [], color='#EF6C00', lw=3.0, label='70–90%'),
+            mlines.Line2D([], [], color='#4CAF50', lw=2.0, label='20-50%'),
+            mlines.Line2D([], [], color='#F9A825', lw=2.5, label='50-70%'),
+            mlines.Line2D([], [], color='#EF6C00', lw=3.0, label='70-90%'),
             mlines.Line2D([], [], color='#C62828', lw=3.5, label='> 90%'),
             mlines.Line2D([], [], color='#4A4A4A', lw=1.0, marker='>',
                           markersize=5, label='Power flow direction'),
@@ -1003,7 +982,7 @@ def write_bamble_snapshot_maps(grid_label: str, results_dir: Path) -> None:
                   title='Line loading', title_fontsize=8.5)
 
         snap_str = snap_dt.strftime('%Y-%m-%d %H:%M')
-        ax.set_title(f'Bamble — Line Loading\n{scen_label} — {snap_str}',
+        ax.set_title(f'Bamble - Line Loading\n{scen_label} - {snap_str}',
                      fontsize=12, fontweight='bold', pad=10)
         ax.set_xlabel('Longitude', fontsize=9)
         ax.set_ylabel('Latitude', fontsize=9)
@@ -1017,13 +996,10 @@ def write_bamble_snapshot_maps(grid_label: str, results_dir: Path) -> None:
         )
         fig.savefig(out_path, dpi=150, bbox_inches='tight')
         plt.close(fig)
-        print(f"  saved → {out_path.relative_to(BASE_DIR)}")
+        print(f"  saved: {out_path.relative_to(BASE_DIR)}")
 
 
-# ---------------------------------------------------------------------------
-# Case study — Herøya peninsula peak/low demand-hour snapshots
-# ---------------------------------------------------------------------------
-
+# Case study - Herøya peninsula peak/low demand-hour snapshots
 # Tight peninsula bbox extended east to include Porsgrunn station; west edge
 # stops short of Bolvik so the peninsula detail isn't lost.
 HEROYA_SNAPSHOT_BBOX = (59.110, 59.135, 9.605, 9.690)  # lat_min, lat_max, lon_min, lon_max
@@ -1031,7 +1007,7 @@ HEROYA_SNAPSHOT_BBOX = (59.110, 59.135, 9.605, 9.690)  # lat_min, lat_max, lon_m
 # Snapshot hours per scenario. Peak demand hour (Mar 9 19:00) is identical
 # across scenarios (uniform Porsgrunn-industry scaling). Low hour is the
 # annual industry minimum (Jun 26 13:00, 111 MW) for Base / IncDem / SMR
-# — at this hour all three SMRs are running. The Large-Nuclear scenario
+# - at this hour all three SMRs are running. The Large-Nuclear scenario
 # uses a different low hour because the Rød reactor is in outage on Jun
 # 26; Jul 18 06:00 is the lowest demand hour at which the LN reactor is
 # at full output (113 MW, 1000 MW LN).
@@ -1055,7 +1031,7 @@ HEROYA_SNAPSHOT_HOURS = {
 }
 
 # Parallel cable pairs to render with a small perpendicular offset so both
-# are visible. (first, second) — the second is offset upward (+), the first
+# are visible. (first, second) - the second is offset upward (+), the first
 # downward (-). For 300/132 kV pairs the 300 kV stays on the original path.
 HEROYA_PARALLEL_PAIRS = [
     ('Porsgrunn - Muffehus(Herøy)', 'Porsgrunn - Herøya'),
@@ -1110,7 +1086,7 @@ def write_heroya_snapshot_maps(grid_label: str, results_dir: Path) -> None:
 
     out_dir = results_dir / "thesis" / "case_studies"
     out_dir.mkdir(parents=True, exist_ok=True)
-    print(f"\n=== Herøya snapshot maps — {grid_label} grid ===")
+    print(f"\nHerøya snapshot maps - {grid_label} grid")
 
     buses_df, lines_df, links_df, bus_latlon = _load_network_static(results_dir)
     kommune_polys = load_kommune_polys()
@@ -1212,9 +1188,9 @@ def write_heroya_snapshot_maps(grid_label: str, results_dir: Path) -> None:
 
         legend_elements = [
             mlines.Line2D([], [], color='#A5D6A7', lw=1.5, label='< 20%'),
-            mlines.Line2D([], [], color='#4CAF50', lw=2.0, label='20–50%'),
-            mlines.Line2D([], [], color='#F9A825', lw=2.5, label='50–70%'),
-            mlines.Line2D([], [], color='#EF6C00', lw=3.0, label='70–90%'),
+            mlines.Line2D([], [], color='#4CAF50', lw=2.0, label='20-50%'),
+            mlines.Line2D([], [], color='#F9A825', lw=2.5, label='50-70%'),
+            mlines.Line2D([], [], color='#EF6C00', lw=3.0, label='70-90%'),
             mlines.Line2D([], [], color='#C62828', lw=3.5, label='> 90%'),
             mlines.Line2D([], [], color='#4A4A4A', lw=1.0, marker='>',
                           markersize=5, label='Power flow direction'),
@@ -1227,7 +1203,7 @@ def write_heroya_snapshot_maps(grid_label: str, results_dir: Path) -> None:
                   title='Line loading', title_fontsize=8.5)
 
         snap_str = snap_dt.strftime('%Y-%m-%d %H:%M')
-        ax.set_title(f'Herøya — Line Loading\n{scen_label} — {snap_str}',
+        ax.set_title(f'Herøya - Line Loading\n{scen_label} - {snap_str}',
                      fontsize=12, fontweight='bold', pad=10)
         ax.set_xlabel('Longitude', fontsize=9)
         ax.set_ylabel('Latitude', fontsize=9)
@@ -1241,14 +1217,10 @@ def write_heroya_snapshot_maps(grid_label: str, results_dir: Path) -> None:
         )
         fig.savefig(out_path, dpi=150, bbox_inches='tight')
         plt.close(fig)
-        print(f"  saved → {out_path.relative_to(BASE_DIR)}")
+        print(f"  saved: {out_path.relative_to(BASE_DIR)}")
 
 
-
-# ---------------------------------------------------------------------------
 # Helpers shared by other sections.
-# ---------------------------------------------------------------------------
-
 SCENARIO_COLORS = {
     '1_base':              '#1565C0',
     '2_increased_demand':  '#E65100',
@@ -1264,10 +1236,7 @@ def _load_generators_p(results_dir: Path, key: str) -> pd.DataFrame | None:
     return pd.read_csv(path, parse_dates=['snapshot']).set_index('snapshot')
 
 
-# ---------------------------------------------------------------------------
 # Generation vs demand at buses of interest (hour-of-day × day-of-year)
-# ---------------------------------------------------------------------------
-
 GRENLAND_BUSES = [
     'Herøya_3_300', 'Herøya_3_132', 'Herøy_300', 'Herøy_132',
     'Herøya_1_132', 'Herøya_2_132', 'Herøya_4_132',
@@ -1334,7 +1303,7 @@ def _load_area_timeseries(
 
     `extra_gen_names` is an optional set of hydro/solar generator names to
     include in the local-generation total even if their bus is outside
-    ``bus_list`` — used for Grenland to capture plants physically located in
+    ``bus_list`` - used for Grenland to capture plants physically located in
     the four Grenland kommuner but snapped to neighbouring distribution buses.
     """
     scen_dir = _scenarios_dir_for(results_dir) / scenario_key
@@ -1345,7 +1314,7 @@ def _load_area_timeseries(
     ts_col = snapshots.columns[0]
     timestamps = pd.to_datetime(snapshots[ts_col])
 
-    # --- generators ---
+    # generators
     gens = pd.read_csv(scen_dir / "generators.csv")
     in_area = gens['bus'].isin(bus_list)
     if extra_gen_names:
@@ -1366,7 +1335,7 @@ def _load_area_timeseries(
     nuclear = _sum_carrier('nuclear')
     hydro   = _sum_carrier('hydro')
 
-    # --- loads ---
+    # loads
     loads = pd.read_csv(scen_dir / "loads.csv")
     loads_in_area = loads[loads['bus'].isin(bus_list)]['name'].tolist()
     loads_p = pd.read_csv(scen_dir / "loads-p_set.csv", index_col=0)
@@ -1457,7 +1426,7 @@ def _plot_grenland_supply_pies(
             text.set_color(color)
         # Stack vertically any labels that landed too close together (e.g.
         # adjacent tiny hydro + solar slices). Push each subsequent
-        # overlapping label *away* from the pie centre — down when labels
+        # overlapping label *away* from the pie centre - down when labels
         # are above the pie, up when they are below.
         prev_pos = None
         for text in texts:
@@ -1485,14 +1454,14 @@ def _plot_grenland_supply_pies(
 def write_area_balance(results_dir: Path) -> None:
     out_dir = results_dir / "thesis" / "area_balance"
     out_dir.mkdir(parents=True, exist_ok=True)
-    print("\n=== Area balance ===")
+    print("\nArea balance")
 
     for area, buses in AREA_BUSES.items():
         totals = _grenland_supply_totals(results_dir, buses)
         if totals and area == 'Grenland':
             out_path = out_dir / "grenland_supply_pies.png"
             _plot_grenland_supply_pies(totals, out_path)
-            print(f"  saved → {out_path.relative_to(BASE_DIR)}")
+            print(f"  saved: {out_path.relative_to(BASE_DIR)}")
 
 
 def _zoom_bbox(
@@ -1514,12 +1483,9 @@ def _zoom_bbox(
             min(lats) - pad_lat, max(lats) + pad_lat)
 
 
-# ---------------------------------------------------------------------------
 # Entry point
-# ---------------------------------------------------------------------------
-
 def _section_registry() -> dict:
-    """Map section name → no-arg callable. Each name is selectable via --only."""
+    """Map section name -> no-arg callable. Each name is selectable via --only."""
     cur = GRIDS['current']
     fut = GRIDS['future']
     return {
@@ -1541,7 +1507,7 @@ def main() -> None:
     discover section names.
 
     Grid-invariant outputs (energy balance, dispatch, exchange, area balance)
-    are generated once from the current-grid results — future-grid dispatch
+    are generated once from the current-grid results - future-grid dispatch
     and energy balances are identical within rounding."""
     import argparse
     parser = argparse.ArgumentParser(description=__doc__)

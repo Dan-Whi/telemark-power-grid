@@ -1,8 +1,6 @@
-# -*- coding: utf-8 -*-
 """
-Methodology figure — local load served by each co-located SMR and the
+Methodology figure: local load served by each co-located SMR and the
 staggered maintenance-outage windows (Scenario 3).
-==================================================================
 
 Scenario 3 places three 300 MW SMRs next to the three large Grenland demand
 centres and staggers their 25-day refuelling outages so only one unit is ever
@@ -21,10 +19,6 @@ and shades each SMR's outage window in its matching colour.
 
 Reads:  scenarios/3_colocated_smr/{loads-p_set,snapshots}.csv
 Output: results/plots/smr_staggered_outages.png
-Run:    ~/miniforge3/envs/py313/bin/python scripts/plot_smr_outage_loads.py
-
-Author: Daniel James Whiting
-Date:   2026
 """
 
 import sys
@@ -47,15 +41,13 @@ SCEN_DIR = BASE_DIR / "scenarios" / "3_colocated_smr"
 OUT_DIR = BASE_DIR / "results" / "plots"
 OUT_DIR.mkdir(parents=True, exist_ok=True)
 
-# Per-SMR colours (load line + matching outage band).
-PORS_COLOR   = "#1565C0"   # Herøya SMR  — Porsgrunn industry
-DC_COLOR     = "#E8820C"   # Datacenter SMR — Gromstul (constant load)
-BAMBLE_COLOR = "#2E7D32"   # Bamble SMR  — Bamble industry
-TOTAL_COLOR  = "#9AA0A6"   # total regional load (faint reference)
+PORS_COLOR   = "#1565C0"   # Herøya SMR (Porsgrunn industry)
+DC_COLOR     = "#E8820C"   # Datacenter SMR (Gromstul, constant load)
+BAMBLE_COLOR = "#2E7D32"   # Bamble SMR (Bamble industry)
+TOTAL_COLOR  = "#9AA0A6"   # total regional load
 
 
 def load_scenario_loads():
-    """Return the scenario-3 hourly load DataFrame indexed by timestamp."""
     idx = pd.to_datetime(pd.read_csv(SCEN_DIR / "snapshots.csv")["snapshot"])
     df = pd.read_csv(SCEN_DIR / "loads-p_set.csv", index_col=0)
     df.index = idx
@@ -63,7 +55,6 @@ def load_scenario_loads():
 
 
 def split_local_loads(df):
-    """Split into the three SMR-local loads plus the total regional load."""
     pors_cols = [c for c in df.columns if "_Porsgrunn_" in c and "_industry_" in c]
     bamb_cols = [c for c in df.columns if "_Bamble_" in c and "_industry_" in c]
     return {
@@ -75,11 +66,7 @@ def split_local_loads(df):
 
 
 def _band(ax, window, color, label, y_frac=0.985):
-    """Shade an outage window and label it near the top of the axis.
-
-    y_frac lets adjacent windows stagger their labels vertically so the text
-    of back-to-back outages (Gromstul/Herøya) does not collide.
-    """
+    # y_frac staggers labels of back-to-back outages so they do not collide.
     start, end = pd.Timestamp(window[0]), pd.Timestamp(window[1])
     ax.axvspan(start, end, color=color, alpha=0.16, lw=0, zorder=1)
     ax.axvline(start, color=color, alpha=0.45, lw=0.8, zorder=1)
@@ -97,8 +84,6 @@ def plot(out_path):
 
     fig, ax = plt.subplots(figsize=(8.2, 4.6))
 
-    # Pure hourly load series. Thin translucent lines keep the seasonal shape
-    # legible; thick proxy handles are built for the legend below.
     series = [
         ("total",      TOTAL_COLOR,  "Total regional load",               0.70, 2),
         ("porsgrunn",  PORS_COLOR,   "Porsgrunn industry  (Herøya SMR)",  0.85, 4),
@@ -112,7 +97,6 @@ def plot(out_path):
         legend_handles.append(
             mlines.Line2D([], [], color=color, lw=2.2, label=name))
 
-    # Staggered outage windows.
     _band(ax, SMR_OUTAGE_DATACENTER, DC_COLOR,     "Gromstul SMR\noutage", y_frac=0.86)
     _band(ax, SMR_OUTAGE_HEROYA,     PORS_COLOR,   "Herøya SMR\noutage",   y_frac=0.985)
     _band(ax, SMR_OUTAGE_BAMBLE,     BAMBLE_COLOR, "Rønningen SMR\noutage", y_frac=0.985)
@@ -128,7 +112,6 @@ def plot(out_path):
         "Local load and staggered SMR outages",
         fontsize=12, fontweight="bold", pad=8)
 
-    # Legend: thick line proxies + a single outage-window swatch.
     legend_handles.append(mpatches.Patch(facecolor="#999999", alpha=0.25,
                                          label="25-day outage window"))
     ax.legend(handles=legend_handles, loc="upper left", fontsize=8.5,
@@ -138,13 +121,11 @@ def plot(out_path):
     fig.tight_layout()
     fig.savefig(out_path, dpi=200, bbox_inches="tight", facecolor="white")
     plt.close(fig)
-    print(f"  saved → {out_path.relative_to(BASE_DIR)}")
+    print(f"  saved: {out_path.relative_to(BASE_DIR)}")
 
 
 def main():
-    print("=" * 60)
-    print("SMR STAGGERED-OUTAGE LOCAL-LOAD FIGURE")
-    print("=" * 60)
+    print("SMR staggered-outage local-load figure")
     plot(OUT_DIR / "smr_staggered_outages.png")
 
 
