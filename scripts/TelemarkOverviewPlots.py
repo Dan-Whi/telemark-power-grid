@@ -22,9 +22,8 @@ import matplotlib.pyplot as plt
 import matplotlib.lines as mlines
 import matplotlib.patches as mpatches
 
-from TelemarkResultsPlotting import (
-    utm33_to_latlon, read_shp, load_kommune_polys,
-)
+from TelemarkTopologyPlotting import utm33_to_latlon, read_shp
+from PyPSA_results import load_kommune_polys
 
 BASE_DIR = Path.home() / "Documents" / "MasterThesis" / "Telemark_Model"
 DATA_DIR = BASE_DIR / "data"
@@ -343,10 +342,13 @@ def plot_consumption_pies(out_path: Path) -> None:
     lon_correction = float(np.cos(np.deg2rad(mean_lat)))
     ax.set_aspect(1.0 / lon_correction)
 
+    label_beside_pie = {"Porsgrunn", "Skien", "Bamble"}
     for km in kommune_polys:
         ax.fill(km["lons"], km["lats"],
                 color="#ECECEC", edgecolor="#B0B0B0",
                 linewidth=0.6, zorder=1)
+        if km["name"] in label_beside_pie:
+            continue
         ax.text(np.mean(km["lons"]), np.mean(km["lats"]), km["name"],
                 fontsize=6, ha="center", va="center",
                 color="#8A8A8A", fontstyle="italic", zorder=2)
@@ -354,7 +356,12 @@ def plot_consumption_pies(out_path: Path) -> None:
     max_total = float(df["Total"].max())
     R_MAX_LAT = 0.09  # degrees of latitude for the largest kommune's pie
     PIE_OFFSET_LAT = 0.0125  # lift pie center above the kommune-name label
-    NO_OFFSET = {"Porsgrunn", "Skien", "Bamble"}
+    NO_OFFSET = label_beside_pie
+    RIGHT_LABEL = {
+        "Porsgrunn": ("Porsgrunn", 0.0),
+        "Skien":     ("Skien",     0.0),
+        "Bamble":    ("Bamble",   -0.015),
+    }
 
     for kommune, row in df.iterrows():
         if kommune not in centroids:
@@ -373,6 +380,13 @@ def plot_consumption_pies(out_path: Path) -> None:
             values=[row[g] for g in GROUP_ORDER],
             colors=[GROUP_COLORS[g] for g in GROUP_ORDER],
         )
+
+        if kommune in RIGHT_LABEL:
+            text, dy = RIGHT_LABEL[kommune]
+            r_lon = r_lat / lon_correction
+            ax.text(lon_c + r_lon + 0.005, lat_c + dy, text,
+                    fontsize=6, ha="left", va="center",
+                    color="#8A8A8A", fontstyle="italic", zorder=7)
 
         ax.text(lon_c, lat_c + r_lat + 0.015, f"{total:.0f} GWh",
                 fontsize=7.5, fontweight="bold", ha="center", va="bottom",
