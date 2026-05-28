@@ -74,10 +74,12 @@ Telemark_Model/
 │   ├── TelemarkScenarios.py                # Phase 3: Define demand/generation scenarios
 │   ├── TelemarkAnalysis.py                 # Phase 4: Run OPF + produce results
 │   ├── TelemarkTopologyPlotting.py         # Static topology plots (current + future)
-│   ├── TelemarkResultsPlotting.py          # Dispatch, import/export, and line loading plots
 │   ├── TelemarkBusPiePlot.py               # Network map with generation/demand pie charts
 │   ├── TelemarkOverviewPlots.py            # Hydro distribution + municipal consumption overview
-│   └── PyPSA_results.py                    # Thesis LaTeX tables + congestion/relief maps
+│   ├── PyPSA_results.py                    # Dispatch, congestion maps, case-study snapshots, area-balance pie
+│   ├── plot_dispatch_daily.py              # Daily-mean dispatch plots
+│   ├── plot_hourly_ldc_appendix.py         # Hourly load-duration curves for case-study corridors
+│   └── plot_smr_outage_loads.py            # SMR staggered-outage plot
 ├── telemark_pypsa_export/                  # Exported network topology
 ├── telemark_loaded_network/                # Current grid with loads + profiles
 ├── telemark_loaded_network_future/         # Future (Statnett) grid with loads + profiles
@@ -94,10 +96,18 @@ Telemark_Model/
 │       ├── 3_colocated_smr/
 │       └── 4_large_nuclear/
 └── results/                                # Current-grid analysis outputs
-    ├── plots/                              # Dispatch, line loading, import/export plots
+    ├── plots/                              # Topology + data figures (consumption, hydro distribution, nuclear siting, SMR outages)
     ├── tables/                             # Scenario comparison + per-scenario line stats CSVs
-    ├── thesis/                             # Tables and congestion/relief maps
+    ├── hourly_ldc_appendix/                # Hourly load-duration curves for case-study corridors
+    ├── thesis/                             # Dispatch, congestion maps, case-study snapshots, area-balance pie
+    │   ├── area_balance/
+    │   ├── case_studies/
+    │   ├── congestion/
+    │   ├── dispatch/
+    │   └── dispatch_daily/
     └── futureGrid/                         # Future-grid analysis outputs (same layout)
+        └── thesis/
+            └── congestion/                 # Future-grid congestion maps
 ```
 
 ## Workflow

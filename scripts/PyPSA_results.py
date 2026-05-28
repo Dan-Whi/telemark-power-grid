@@ -15,8 +15,10 @@ Date: 2026c
 """
 
 from pathlib import Path
+import csv
 import math
 import re
+import struct
 
 import numpy as np
 import pandas as pd
@@ -25,12 +27,77 @@ import matplotlib.lines as mlines
 import matplotlib.dates as mdates
 import matplotlib.patheffects as pe
 
-from TelemarkResultsPlotting import (
-    utm33_to_latlon, load_kommune_polys,
-    VOLTAGE_MAP, VOLTAGE_WIDTHS,
-)
-
 BASE_DIR = Path.home() / "Documents" / "MasterThesis" / "Telemark_Model"
+DATA_DIR = BASE_DIR / "data"
+KOMMUNE_CSV_PATH = DATA_DIR / "Kommunegrense_N250.csv"
+KOMMUNE_SHP_PATH = DATA_DIR / "Kommunegrense_N250.shp"
+
+VOLTAGE_MAP = {1500: 420, 1000: 300, 300: 145, 280: 132, 100: 66}
+VOLTAGE_WIDTHS = {420: 2.5, 300: 2.0, 145: 1.5, 132: 1.2, 66: 0.8}
+
+
+def utm33_to_latlon(x, y):
+    a = 6378137.0; f = 1/298.257223563; k0 = 0.9996
+    e = math.sqrt(2*f - f*f); e2 = e*e/(1-e*e); lon0 = math.radians(15)
+    M = y / k0; mu = M / (a * (1 - e*e/4 - 3*e**4/64 - 5*e**6/256))
+    e1 = (1 - math.sqrt(1 - e*e)) / (1 + math.sqrt(1 - e*e))
+    p1 = (mu + (3*e1/2 - 27*e1**3/32)*math.sin(2*mu)
+           + (21*e1**2/16 - 55*e1**4/32)*math.sin(4*mu)
+           + (151*e1**3/96)*math.sin(6*mu))
+    N1 = a / math.sqrt(1 - e*e*math.sin(p1)**2)
+    T1 = math.tan(p1)**2; C1 = e2 * math.cos(p1)**2
+    R1 = a*(1-e*e) / (1 - e*e*math.sin(p1)**2)**1.5
+    D = (x - 500000) / (N1*k0)
+    lat = p1 - (N1*math.tan(p1)/R1) * (
+        D*D/2 - (5+3*T1+10*C1-4*C1*C1-9*e2)*D**4/24
+        + (61+90*T1+298*C1+45*T1*T1-252*e2-3*C1*C1)*D**6/720)
+    lon = lon0 + (D - (1+2*T1+C1)*D**3/6
+        + (5-2*C1+28*T1-3*C1*C1+8*e2+24*T1*T1)*D**5/120) / math.cos(p1)
+    return math.degrees(lat), math.degrees(lon)
+
+
+def _read_shp(filepath):
+    records = []
+    with open(filepath, 'rb') as f:
+        f.seek(24); fl = struct.unpack('>i', f.read(4))[0] * 2; f.seek(100)
+        while f.tell() < fl:
+            struct.unpack('>i', f.read(4))
+            cl = struct.unpack('>i', f.read(4))[0] * 2; sp = f.tell()
+            st = struct.unpack('<i', f.read(4))[0]
+            if st == 0:
+                records.append(None)
+            elif st == 1:
+                x, y = struct.unpack('<2d', f.read(16))
+                records.append({'type': 'Point', 'x': x, 'y': y})
+            elif st in (3, 5):
+                struct.unpack('<4d', f.read(32))
+                np2 = struct.unpack('<i', f.read(4))[0]
+                npt = struct.unpack('<i', f.read(4))[0]
+                struct.unpack(f'<{np2}i', f.read(4*np2))
+                pts = [struct.unpack('<2d', f.read(16)) for _ in range(npt)]
+                records.append({'type': 'Polygon', 'points': pts})
+            else:
+                records.append(None)
+            f.seek(sp + cl)
+    return records
+
+
+def load_kommune_polys():
+    """Load Telemark (fyNr 40) kommune boundary polygons in lat/lon."""
+    rows = []
+    with open(KOMMUNE_CSV_PATH, 'r', encoding='utf-8-sig') as f:
+        for r in csv.DictReader(f):
+            rows.append({'name': r.get('kommune', '').strip(),
+                         'fy': r.get('fyNr', '').strip()})
+    geoms = _read_shp(KOMMUNE_SHP_PATH)
+    polys = []
+    for i, a in enumerate(rows):
+        if a['fy'] == '40' and i < len(geoms) and geoms[i]:
+            lls = [utm33_to_latlon(p[0], p[1]) for p in geoms[i]['points']]
+            polys.append({'name': a['name'],
+                          'lats': [l[0] for l in lls],
+                          'lons': [l[1] for l in lls]})
+    return polys
 
 SCENARIOS = {
     '1_base': 'Base case',
@@ -45,130 +112,8 @@ GRIDS = {
 }
 
 
-_LATEX_ESCAPES = {
-    '&':  r'\&',
-    '%':  r'\%',
-    '$':  r'\$',
-    '#':  r'\#',
-    '_':  r'\_',
-    '{':  r'\{',
-    '}':  r'\}',
-    '~':  r'\textasciitilde{}',
-    '^':  r'\textasciicircum{}',
-    '\\': r'\textbackslash{}',
-}
-
-
-def _latex_escape(s: str) -> str:
-    return "".join(_LATEX_ESCAPES.get(c, c) for c in s)
-
-
-def _df_to_latex(df: pd.DataFrame, caption: str = "", label: str = "") -> str:
-    cols = list(df.columns)
-    ncol = len(cols)
-    col_spec = "l" + "r" * (ncol - 1) if ncol > 1 else "l"
-    lines = [
-        r"\begin{table}[h!]",
-        r"\centering",
-    ]
-    if caption:
-        lines.append(rf"\caption{{{_latex_escape(caption)}}}")
-    if label:
-        lines.append(rf"\label{{{label}}}")
-    lines.append(rf"\begin{{tabular}}{{{col_spec}}}")
-    lines.append(r"\hline")
-    lines.append(" & ".join(_latex_escape(str(c)) for c in cols) + r" \\")
-    lines.append(r"\hline")
-    for _, row in df.iterrows():
-        lines.append(" & ".join(_latex_escape(str(row[c])) for c in cols) + r" \\")
-    lines.append(r"\hline")
-    lines.append(r"\end{tabular}")
-    lines.append(r"\end{table}")
-    return "\n".join(lines) + "\n"
-
-
-def _write_table(df: pd.DataFrame, out_dir: Path, stem: str,
-                 caption: str = "", label: str = "") -> None:
-    """Write a DataFrame as a LaTeX table."""
-    (out_dir / f"{stem}.tex").write_text(
-        _df_to_latex(df, caption=caption, label=label), encoding="utf-8")
-
-
 # ---------------------------------------------------------------------------
-# 1. Energy balance table
-# ---------------------------------------------------------------------------
-
-def _energy_balance_rows(results_dir: Path) -> list[dict]:
-    """Compute per-scenario energy totals from hourly_*.csv."""
-    rows = []
-    for key, label in SCENARIOS.items():
-        path = results_dir / f"hourly_{key}.csv"
-        if not path.exists():
-            print(f"  [skip] {path.name} not found")
-            continue
-        df = pd.read_csv(path, parse_dates=['timestamp'])
-
-        # MWh per hourly snapshot → GWh
-        demand   = df['total_demand_mw'].sum()  / 1000
-        hydro    = df['hydro_mw'].sum()         / 1000
-        nuclear  = df['nuclear_mw'].sum()       / 1000
-        solar    = df['solar_mw'].sum()         / 1000
-        imp      = df['import_mw'].sum()        / 1000
-        exp      = df['export_mw'].sum()        / 1000
-        net_imp  = imp - exp
-        share    = 100 * imp / demand if demand else 0.0
-
-        rows.append({
-            'Scenario':           label,
-            'Demand (GWh)':       round(demand, 1),
-            'Hydro (GWh)':        round(hydro, 1),
-            'Nuclear (GWh)':      round(nuclear, 1),
-            'Solar (GWh)':        round(solar, 1),
-            'Net import (GWh)':   round(net_imp, 1),
-            'Import share (%)': round(share, 2),
-        })
-    return rows
-
-
-def write_energy_balance(results_dir: Path) -> None:
-    out_dir = results_dir / "thesis"
-    out_dir.mkdir(parents=True, exist_ok=True)
-
-    rows = _energy_balance_rows(results_dir)
-    if not rows:
-        print("  no hourly CSVs found, skipping energy balance")
-        return
-
-    all_data = pd.DataFrame(rows)
-
-    # Table 1: Demand and generation
-    gen_table = all_data[['Scenario', 'Demand (GWh)', 'Hydro (GWh)',
-                          'Nuclear (GWh)', 'Solar (GWh)']].copy()
-    _write_table(
-        gen_table, out_dir, "energy_balance",
-        caption="Demand and Generation per PyPSA scenario.",
-        label="tab:energy_balance_current",
-    )
-
-    # Table 2: Import and import share
-    imp_table = all_data[['Scenario', 'Net import (GWh)',
-                          'Import share (%)']].copy()
-    _write_table(
-        imp_table, out_dir, "import_share",
-        caption="Import and import share per PyPSA scenario",
-        label="tab:impandimpsharePyPSA",
-    )
-
-    print("\n=== Energy balance ===")
-    print(gen_table.to_string(index=False))
-    print()
-    print(imp_table.to_string(index=False))
-    print(f"  saved → {(out_dir / 'energy_balance.tex').relative_to(BASE_DIR)}")
-    print(f"  saved → {(out_dir / 'import_share.tex').relative_to(BASE_DIR)}")
-
-
-# ---------------------------------------------------------------------------
-# 2. Dispatch stacked area plots
+# Dispatch stacked area plots
 # ---------------------------------------------------------------------------
 
 DISPATCH_COLORS = {
@@ -260,73 +205,6 @@ def write_dispatch_plots(results_dir: Path) -> None:
 
 
 # ---------------------------------------------------------------------------
-# 2b. SMR fleet mean dispatch by hour of day
-# ---------------------------------------------------------------------------
-
-SMR_UNITS = [
-    'NUCLEAR_SMR_Herøya',
-    'NUCLEAR_SMR_Datacenter',
-    'NUCLEAR_SMR_Bamble',
-]
-SMR_UNIT_MW = 300
-# Planned available CF (25-day staggered outage, 8784 leap-year hours).
-SMR_AVAILABLE_CF = (8784 - 25 * 24) / 8784
-
-
-def write_smr_hour_of_day(results_dir: Path) -> None:
-    """Mean SMR fleet dispatch by hour of day. Reveals the diurnal economic
-    curtailment pattern driven by NO2 spot prices."""
-    out_dir = results_dir / "thesis" / "dispatch"
-    out_dir.mkdir(parents=True, exist_ok=True)
-    print("\n=== SMR hour-of-day dispatch ===")
-
-    p = _load_generators_p(results_dir, '3_colocated_smr')
-    if p is None:
-        print("  [skip] no generators-p for SMR scenario")
-        return
-
-    cols = [c for c in SMR_UNITS if c in p.columns]
-    if not cols:
-        print("  [skip] no SMR columns found in dispatch CSV")
-        return
-
-    fleet = p[cols].sum(axis=1)
-    by_hod = fleet.groupby(fleet.index.hour).mean()
-    cap = SMR_UNIT_MW * len(cols)
-    avail_mw = cap * SMR_AVAILABLE_CF
-
-    fig, ax = plt.subplots(figsize=(8, 4.5))
-    ax.plot(by_hod.index, by_hod.values, color=DISPATCH_COLORS['nuclear'],
-            linewidth=2.4, marker='o', markersize=5,
-            label='SMR fleet mean dispatch')
-    ax.axhline(avail_mw, color='#888', linestyle='--', linewidth=1.2,
-               label=f'Planned available ({100*SMR_AVAILABLE_CF:.1f}% · {avail_mw:.0f} MW)')
-    ax.axhline(cap, color='#444', linestyle=':', linewidth=1.0,
-               label=f'Fleet capacity ({cap} MW)')
-
-    ax.set_xlabel('Hour of day')
-    ax.set_ylabel('Mean dispatch (MW)')
-    ax.set_xticks(range(0, 24, 2))
-    ax.set_xlim(-0.5, 23.5)
-    ax.set_ylim(0, cap * 1.05)
-    ax.set_title('SMR fleet mean dispatch by hour of day — Co-located SMRs scenario')
-    ax.grid(True, linestyle=':', alpha=0.5)
-    ax.legend(fontsize=9, frameon=False, loc='lower right')
-    fig.tight_layout()
-
-    out_path = out_dir / "smr_hour_of_day.png"
-    fig.savefig(out_path, dpi=150, bbox_inches='tight')
-    plt.close(fig)
-    print(f"  saved → {out_path.relative_to(BASE_DIR)}")
-
-    peak_h = int(by_hod.idxmax())
-    trough_h = int(by_hod.idxmin())
-    print(f"  evening peak:  {by_hod.max():.0f} MW @ hour {peak_h:02d}")
-    print(f"  midday trough: {by_hod.min():.0f} MW @ hour {trough_h:02d}")
-    print(f"  swing:         {by_hod.max() - by_hod.min():.0f} MW")
-
-
-# ---------------------------------------------------------------------------
 # 3. Congestion
 # ---------------------------------------------------------------------------
 
@@ -366,22 +244,14 @@ def _peak_snapshot_table(
     return peak_hour, table
 
 
-def _summary_row(loading: pd.DataFrame) -> dict:
-    mean_per_line = loading.mean()
-    return {
-        'Lines >80% mean':  int((mean_per_line > 80).sum()),
-        'Lines >95% mean':  int((mean_per_line > 95).sum()),
-        'Mean loading (%)': round(mean_per_line.mean(), 1),
-    }
-
-
 def write_congestion(grid_label: str, results_dir: Path) -> None:
+    """Per-scenario peak-snapshot CSVs of line loading during the highest
+    demand hour."""
     out_dir = results_dir / "thesis" / "congestion"
     out_dir.mkdir(parents=True, exist_ok=True)
 
     print(f"\n=== Congestion — {grid_label} grid ===")
 
-    summary_rows = []
     for key, label in SCENARIOS.items():
         loading = _loading_pct(results_dir, key)
         if loading is None:
@@ -389,26 +259,10 @@ def write_congestion(grid_label: str, results_dir: Path) -> None:
             continue
         hourly = _load_hourly(results_dir, key)
 
-        # 1 — peak snapshot
         peak_hour, peak_table = _peak_snapshot_table(loading, hourly)
         peak_path = out_dir / f"peak_snapshot_{key}.csv"
         peak_table.to_csv(peak_path, index=False)
         print(f"  [{key}] peak demand hour: {peak_hour}")
-
-        # 2 — summary row
-        row = {'Scenario': label}
-        row.update(_summary_row(loading))
-        summary_rows.append(row)
-
-    if summary_rows:
-        summary = pd.DataFrame(summary_rows)
-        _write_table(
-            summary, out_dir, "congestion_summary",
-            caption=f"Congestion summary during peak demand hour per scenario ({grid_label} grid)",
-            label=f"tab:congestion_summary_{grid_label}",
-        )
-        print("  congestion summary:")
-        print(summary.to_string(index=False))
     print(f"  saved → {out_dir.relative_to(BASE_DIR)}")
 
 
@@ -958,208 +812,8 @@ def write_corridor_highlight_map(grid_label: str, results_dir: Path) -> None:
     print(f"  saved → {out_path.relative_to(BASE_DIR)}")
 
 
-def write_corridor_ldc(grid_label: str, results_dir: Path) -> None:
-    """One PNG per grid: load duration curve of each congested corridor,
-    collapsed across the four scenarios. Per corridor the four scenario LDCs
-    (corridor loading = max across constituent segments, sorted descending)
-    are averaged point-wise into a mean LDC; a shaded band spans the
-    scenario min–max at each point. A dashed line marks the 90 % threshold
-    used in the corridor congestion tables. Corridors not congested in any
-    scenario are omitted, so the curve set matches the tables."""
-    out_dir = results_dir / "thesis" / "congestion"
-    out_dir.mkdir(parents=True, exist_ok=True)
-    print(f"\n=== Corridor LDC — {grid_label} grid ===")
-
-    corridors = TELEMARK_CORRIDORS[grid_label]
-    loading_by_scen = {}
-    for key in SCENARIOS:
-        lp = _loading_pct(results_dir, key)
-        if lp is not None:
-            loading_by_scen[key] = lp
-
-    # Keep only corridors congested in >=1 scenario; sort worst-first so the
-    # legend order matches the corridor congestion table.
-    items = []
-    for cname, (clines, _tier) in corridors.items():
-        cong = _corridor_congestion_pct(results_dir, clines)
-        worst = max(cong.values()) if cong else 0.0
-        if worst < CORRIDOR_CONGESTED_MIN_PCT:
-            continue
-        items.append((cname, clines, worst))
-    items.sort(key=lambda t: t[2], reverse=True)
-
-    fig, ax = plt.subplots(figsize=(7.2, 4.7))
-    palette = plt.get_cmap('tab10')
-
-    for i, (cname, clines, _worst) in enumerate(items):
-        scen_ldcs = []
-        for lp in loading_by_scen.values():
-            cols = [l for l in clines if l in lp.columns]
-            if not cols:
-                continue
-            corridor_load = lp[cols].max(axis=1).values
-            scen_ldcs.append(np.sort(corridor_load)[::-1])
-        if not scen_ldcs:
-            continue
-        stack = np.vstack(scen_ldcs)
-        mean_ldc = stack.mean(axis=0)
-        min_ldc = stack.min(axis=0)
-        max_ldc = stack.max(axis=0)
-        x = np.linspace(0, 100, len(mean_ldc))
-        color = palette(i % 10)
-        clean_name = re.sub(r'\s*\([^)]*\)', '', cname).strip()
-        ax.fill_between(x, min_ldc, max_ldc, color=color, alpha=0.16,
-                        linewidth=0, zorder=2)
-        ax.plot(x, mean_ldc, color=color, linewidth=2.0, zorder=3,
-                label=clean_name)
-
-    ax.axhline(90, color='#888888', linestyle='--', linewidth=1.0, zorder=1)
-    ax.text(99.5, 91.0, '90 % threshold', ha='right', va='bottom',
-            fontsize=8, color='#666666')
-    ax.set_xlabel('Fraction of year (%)', fontsize=10)
-    ax.set_ylabel('Corridor loading (%)', fontsize=10)
-    ax.set_xlim(0, 100)
-    ax.set_ylim(0, 105)
-    ax.tick_params(labelsize=9)
-    ax.grid(True, linestyle=':', alpha=0.5)
-    ax.set_title(
-        f'Congested corridor load duration curves — {grid_label} grid',
-        fontsize=12, fontweight='bold', pad=8)
-    # Legend inside the axes, auto-placed to avoid overlapping the curves.
-    ax.legend(loc='best', fontsize=8, frameon=True, framealpha=0.95,
-              edgecolor='#CCCCCC', handletextpad=0.6, labelspacing=0.35,
-              title='Corridor', title_fontsize=8.5)
-    fig.tight_layout()
-    out_path = out_dir / f"corridor_ldc_{grid_label}.png"
-    fig.savefig(out_path, dpi=180, bbox_inches='tight', facecolor='white')
-    plt.close(fig)
-    print(f"  saved → {out_path.relative_to(BASE_DIR)}  ({len(items)} corridors)")
-
-
 # ---------------------------------------------------------------------------
-# 3b. Case study — Rod–Gromstul cable loading duration curve
-# ---------------------------------------------------------------------------
-
-GROMSTUL_CABLE = 'Rod_Gromstul_132_1'  # parallel cable carries identical share
-
-
-def write_gromstul_duration_curve(grid_label: str, results_dir: Path) -> None:
-    """Loading duration curve on the Rod-Gromstul 132 kV cable, 4 scenarios
-    overlaid. One figure per grid (current/future)."""
-    out_dir = results_dir / "thesis" / "case_studies"
-    out_dir.mkdir(parents=True, exist_ok=True)
-    print(f"\n=== Gromstul cable duration curve — {grid_label} grid ===")
-
-    snom_series = _load_line_snom(results_dir)
-    if GROMSTUL_CABLE not in snom_series.index:
-        print(f"  [skip] {GROMSTUL_CABLE} not in network_lines")
-        return
-    snom = snom_series[GROMSTUL_CABLE]
-
-    fig, ax = plt.subplots(figsize=(6.5, 4.0))
-    # Skip base case — base-case loading is upstream-hydro transit through
-    # TINNESGATA→Gromstul→Rød, not datacenter supply, so it muddies the
-    # case-study message. Addressed in the prose instead.
-    for key, label in SCENARIOS.items():
-        if key == '1_base':
-            continue
-        flows = _load_line_flows(results_dir, key)
-        if flows is None or GROMSTUL_CABLE not in flows.columns:
-            continue
-        hourly = 100 * flows[GROMSTUL_CABLE].abs() / snom
-        # Daily mean before sorting — smooths hourly variation while
-        # preserving the SMR-outage operational regimes.
-        daily = hourly.resample('1D').mean()
-        loading = daily.sort_values(ascending=False)
-        x_pct = np.linspace(0, 100, len(loading))
-        ax.plot(x_pct, loading.values,
-                color=SCENARIO_COLORS.get(key, '#444'),
-                linewidth=2.5, label=label)
-
-    ax.axhline(100, color='#888', linestyle='--', linewidth=0.8)
-    ax.set_xlabel('Fraction of year (%)')
-    ax.set_ylabel('Loading (%)')
-    ax.set_xlim(0, 100)
-    ax.set_ylim(0, 105)
-    ax.set_title(f'Rød–Gromstul 132 kV path ({grid_label} grid)')
-    ax.grid(True, linestyle=':', alpha=0.5)
-    ax.legend(fontsize=9, frameon=True, framealpha=0.9,
-              edgecolor='#CCCCCC', loc='best')
-    fig.tight_layout()
-
-    out_path = out_dir / f"gromstul_duration_curve_{grid_label}.png"
-    fig.savefig(out_path, dpi=150, bbox_inches='tight')
-    plt.close(fig)
-    print(f"  saved → {out_path.relative_to(BASE_DIR)}")
-
-
-# ---------------------------------------------------------------------------
-# 3b2. Case study — Herøya peninsula loading duration curves
-# ---------------------------------------------------------------------------
-
-HEROYA_DURATION_CABLES = [
-    # Each entry: (line_name_in_data, file_slug, voltage_label_template).
-    # The {hv} placeholder is filled in with 300 (current grid) or 420
-    # (future grid) at render time so the title matches the upgrade.
-    # The 132 kV path duration curve is intentionally omitted: that path
-    # is hard-capped at s_max_pu = 0.10 (operator-confirmed reserve role),
-    # so its loading is a near-flat 10 % line with no useful information.
-    ('Porsgrunn - Herøya',          'porsgrunn_heroya_300',
-     'Porsgrunn–Herøya {hv} kV path'),
-]
-
-
-def write_heroya_duration_curves(grid_label: str, results_dir: Path) -> None:
-    """One loading duration curve per Herøya peninsula cable, all four
-    scenarios overlaid. Daily mean of |signed flow| / s_nom."""
-    out_dir = results_dir / "thesis" / "case_studies"
-    out_dir.mkdir(parents=True, exist_ok=True)
-    print(f"\n=== Herøya cable duration curves — {grid_label} grid ===")
-
-    # Voltage label for the upper-voltage path: 300 kV in current grid,
-    # 420 kV in future grid (after the inner Grenland upgrade).
-    hv_label = '420' if grid_label == 'future' else '300'
-
-    snom_series = _load_line_snom(results_dir)
-    for cable_name, slug, title_template in HEROYA_DURATION_CABLES:
-        title_label = title_template.format(hv=hv_label)
-        if cable_name not in snom_series.index:
-            print(f"  [skip] {cable_name} not in network_lines")
-            continue
-        snom = snom_series[cable_name]
-
-        fig, ax = plt.subplots(figsize=(6.5, 4.0))
-        for key, label in SCENARIOS.items():
-            flows = _load_line_flows(results_dir, key)
-            if flows is None or cable_name not in flows.columns:
-                continue
-            hourly = 100 * flows[cable_name].abs() / snom
-            daily = hourly.resample('1D').mean()
-            loading = daily.sort_values(ascending=False)
-            x_pct = np.linspace(0, 100, len(loading))
-            ax.plot(x_pct, loading.values,
-                    color=SCENARIO_COLORS.get(key, '#444'),
-                    linewidth=2.5, label=label)
-
-        ax.axhline(100, color='#888', linestyle='--', linewidth=0.8)
-        ax.set_xlabel('Fraction of year (%)')
-        ax.set_ylabel('Loading (%)')
-        ax.set_xlim(0, 100)
-        ax.set_ylim(0, 105)
-        ax.set_title(f'{title_label} ({grid_label} grid)')
-        ax.grid(True, linestyle=':', alpha=0.5)
-        ax.legend(fontsize=9, frameon=True, framealpha=0.9,
-                  edgecolor='#CCCCCC', loc='best')
-        fig.tight_layout()
-
-        out_path = out_dir / f"heroya_duration_{slug}_{grid_label}.png"
-        fig.savefig(out_path, dpi=150, bbox_inches='tight')
-        plt.close(fig)
-        print(f"  saved → {out_path.relative_to(BASE_DIR)}")
-
-
-# ---------------------------------------------------------------------------
-# 3c2. Case study — Bamble area peak/low demand-hour snapshots
+# Case study — Bamble area peak/low demand-hour snapshots
 # ---------------------------------------------------------------------------
 
 # Bamble bbox: Grenland_132/420 in the upper-left corner, Brevik_132 on
@@ -1222,8 +876,10 @@ def _apply_bamble_offset(lat0, lon0, lat1, lon1, sign):
 
 def write_bamble_snapshot_maps(grid_label: str, results_dir: Path) -> None:
     """Snapshot line-loading maps of the Bamble area at the local industry
-    peak/low demand hours. One PNG per (scenario, hour). Both hours filtered
-    so all three SMRs and the Large Nuclear unit are running."""
+    peak demand hour, current grid only. One PNG per scenario (IncDem and
+    co-located SMR), used in the thesis case study."""
+    if grid_label != 'current':
+        return
     from matplotlib.patches import FancyArrowPatch
 
     out_dir = results_dir / "thesis" / "case_studies"
@@ -1236,194 +892,136 @@ def write_bamble_snapshot_maps(grid_label: str, results_dir: Path) -> None:
     lat_min, lat_max, lon_min, lon_max = BAMBLE_SNAPSHOT_BBOX
 
     scen_short = {
-        '1_base':              'base',
         '2_increased_demand':  'incdem',
         '3_colocated_smr':     'smr',
-        '4_large_nuclear':     'ln',
     }
 
-    for scen_key, scen_label in SCENARIOS.items():
+    for scen_key in scen_short:
+        scen_label = SCENARIOS[scen_key]
         flows = _load_line_flows(results_dir, scen_key)
         if flows is None:
             continue
-        for hour_key, snap_dt in BAMBLE_SNAPSHOT_HOURS[scen_key].items():
-            if snap_dt not in flows.index:
-                print(f"  [skip] {scen_key} hour {snap_dt} not in index")
+        snap_dt = BAMBLE_SNAPSHOT_HOURS[scen_key]['peak']
+        if snap_dt not in flows.index:
+            print(f"  [skip] {scen_key} hour {snap_dt} not in index")
+            continue
+        hour_key = 'peak'
+
+        fig, ax = plt.subplots(figsize=(9, 9))
+        ax.set_facecolor('#F5F5F5')
+        mean_lat = (lat_min + lat_max) / 2
+        ax.set_aspect(1.0 / math.cos(math.radians(mean_lat)))
+
+        for km in kommune_polys:
+            ax.fill(km['lons'], km['lats'], color='#EEEEEE',
+                    edgecolor='#BDBDBD', linewidth=0.5, zorder=1)
+
+        for _, row in lines_df.iterrows():
+            line_name = row['line']
+            bus0, bus1 = row['bus0'], row['bus1']
+            if bus0 not in bus_latlon or bus1 not in bus_latlon:
                 continue
+            lat0, lon0 = bus_latlon[bus0]
+            lat1, lon1 = bus_latlon[bus1]
+            snom = row['s_nom']
+            v = VOLTAGE_MAP.get(int(snom), 132)
+            base_w = VOLTAGE_WIDTHS.get(v, 1.0)
+            p0 = flows.loc[snap_dt, line_name] if line_name in flows.columns else 0.0
+            loading = abs(p0) / snom if snom > 0 else 0.0
+            color, lw, alpha = _loading_style(loading, base_w)
+            sign = _bamble_offset_sign(line_name)
+            lat0o, lon0o, lat1o, lon1o = _apply_bamble_offset(lat0, lon0, lat1, lon1, sign)
+            ax.plot([lon0o, lon1o], [lat0o, lat1o], color=color,
+                    linewidth=lw, alpha=alpha, zorder=3,
+                    solid_capstyle='round')
 
-            fig, ax = plt.subplots(figsize=(9, 9))
-            ax.set_facecolor('#F5F5F5')
-            mean_lat = (lat_min + lat_max) / 2
-            ax.set_aspect(1.0 / math.cos(math.radians(mean_lat)))
-
-            for km in kommune_polys:
-                ax.fill(km['lons'], km['lats'], color='#EEEEEE',
-                        edgecolor='#BDBDBD', linewidth=0.5, zorder=1)
-
-            for _, row in lines_df.iterrows():
-                line_name = row['line']
-                bus0, bus1 = row['bus0'], row['bus1']
-                if bus0 not in bus_latlon or bus1 not in bus_latlon:
+            if loading >= 0.15 and abs(p0) > 1e-6:
+                if p0 > 0:
+                    s_lon, s_lat, e_lon, e_lat = lon0o, lat0o, lon1o, lat1o
+                else:
+                    s_lon, s_lat, e_lon, e_lat = lon1o, lat1o, lon0o, lat0o
+                dx, dy = e_lon - s_lon, e_lat - s_lat
+                seg = math.hypot(dx, dy)
+                if seg < 1e-9:
                     continue
+                ux, uy = dx / seg, dy / seg
+                arrow_len = min(0.012, 0.22 * seg)
+                half = 0.5 * arrow_len
+                mid_lon = 0.5 * (s_lon + e_lon)
+                mid_lat = 0.5 * (s_lat + e_lat)
+                arrow = FancyArrowPatch(
+                    (mid_lon - ux * half, mid_lat - uy * half),
+                    (mid_lon + ux * half, mid_lat + uy * half),
+                    arrowstyle='-|>', mutation_scale=10,
+                    linewidth=1.0, color='#4A4A4A', alpha=0.8,
+                    zorder=8, shrinkA=0, shrinkB=0, clip_on=True)
+                ax.add_patch(arrow)
+
+        for _, row in links_df.iterrows():
+            bus0, bus1 = row['bus0'], row['bus1']
+            if bus0 in bus_latlon and bus1 in bus_latlon:
                 lat0, lon0 = bus_latlon[bus0]
                 lat1, lon1 = bus_latlon[bus1]
-                snom = row['s_nom']
-                v = VOLTAGE_MAP.get(int(snom), 132)
-                base_w = VOLTAGE_WIDTHS.get(v, 1.0)
-                p0 = flows.loc[snap_dt, line_name] if line_name in flows.columns else 0.0
-                loading = abs(p0) / snom if snom > 0 else 0.0
-                color, lw, alpha = _loading_style(loading, base_w)
-                sign = _bamble_offset_sign(line_name)
-                lat0o, lon0o, lat1o, lon1o = _apply_bamble_offset(lat0, lon0, lat1, lon1, sign)
-                ax.plot([lon0o, lon1o], [lat0o, lat1o], color=color,
-                        linewidth=lw, alpha=alpha, zorder=3,
-                        solid_capstyle='round')
+                ax.plot([lon0, lon1], [lat0, lat1], color='#9E9E9E',
+                        linewidth=0.4, linestyle='--', alpha=0.4, zorder=2)
 
-                if loading >= 0.15 and abs(p0) > 1e-6:
-                    if p0 > 0:
-                        s_lon, s_lat, e_lon, e_lat = lon0o, lat0o, lon1o, lat1o
-                    else:
-                        s_lon, s_lat, e_lon, e_lat = lon1o, lat1o, lon0o, lat0o
-                    dx, dy = e_lon - s_lon, e_lat - s_lat
-                    seg = math.hypot(dx, dy)
-                    if seg < 1e-9:
-                        continue
-                    ux, uy = dx / seg, dy / seg
-                    arrow_len = min(0.012, 0.22 * seg)
-                    half = 0.5 * arrow_len
-                    mid_lon = 0.5 * (s_lon + e_lon)
-                    mid_lat = 0.5 * (s_lat + e_lat)
-                    arrow = FancyArrowPatch(
-                        (mid_lon - ux * half, mid_lat - uy * half),
-                        (mid_lon + ux * half, mid_lat + uy * half),
-                        arrowstyle='-|>', mutation_scale=10,
-                        linewidth=1.0, color='#4A4A4A', alpha=0.8,
-                        zorder=8, shrinkA=0, shrinkB=0, clip_on=True)
-                    ax.add_patch(arrow)
-
-            for _, row in links_df.iterrows():
-                bus0, bus1 = row['bus0'], row['bus1']
-                if bus0 in bus_latlon and bus1 in bus_latlon:
-                    lat0, lon0 = bus_latlon[bus0]
-                    lat1, lon1 = bus_latlon[bus1]
-                    ax.plot([lon0, lon1], [lat0, lat1], color='#9E9E9E',
-                            linewidth=0.4, linestyle='--', alpha=0.4, zorder=2)
-
-            labeled = set()
-            for bus, (lat, lon) in bus_latlon.items():
-                if not (lat_min <= lat <= lat_max and lon_min <= lon <= lon_max):
-                    continue
-                ax.plot(lon, lat, 's', color='#212121', markersize=5,
-                        markeredgecolor='white', markeredgewidth=0.4, zorder=5)
-                if bus not in BAMBLE_LABEL_BUSES:
-                    continue
-                display = BAMBLE_STATION_DISPLAY.get(
-                    bus, re.sub(r'_(420|300|145|132|66)$', '', bus))
-                if display in labeled:
-                    continue
-                labeled.add(display)
-                ax.annotate(display, (lon, lat),
-                            fontsize=8, fontweight='bold', color='#212121',
-                            textcoords='offset points', xytext=(6, -7),
-                            bbox=dict(boxstyle='round,pad=0.2',
-                                      facecolor='white', edgecolor='#AAAAAA',
-                                      alpha=0.9),
-                            zorder=9)
-
-            legend_elements = [
-                mlines.Line2D([], [], color='#A5D6A7', lw=1.5, label='< 20%'),
-                mlines.Line2D([], [], color='#4CAF50', lw=2.0, label='20–50%'),
-                mlines.Line2D([], [], color='#F9A825', lw=2.5, label='50–70%'),
-                mlines.Line2D([], [], color='#EF6C00', lw=3.0, label='70–90%'),
-                mlines.Line2D([], [], color='#C62828', lw=3.5, label='> 90%'),
-                mlines.Line2D([], [], color='#4A4A4A', lw=1.0, marker='>',
-                              markersize=5, label='Power flow direction'),
-                mlines.Line2D([], [], marker='s', color='w',
-                              markerfacecolor='#212121', markersize=5,
-                              label='Station'),
-            ]
-            ax.legend(handles=legend_elements, loc='lower left', fontsize=8,
-                      framealpha=0.95, edgecolor='#CCCCCC',
-                      title='Line loading', title_fontsize=8.5)
-
-            snap_str = snap_dt.strftime('%Y-%m-%d %H:%M')
-            ax.set_title(f'Bamble — Line Loading\n{scen_label} — {snap_str}',
-                         fontsize=12, fontweight='bold', pad=10)
-            ax.set_xlabel('Longitude', fontsize=9)
-            ax.set_ylabel('Latitude', fontsize=9)
-            ax.set_xlim(lon_min, lon_max)
-            ax.set_ylim(lat_min, lat_max)
-            ax.tick_params(labelsize=8)
-            fig.tight_layout()
-
-            out_path = out_dir / (
-                f"bamble_snapshot_{scen_short[scen_key]}_{hour_key}_{grid_label}.png"
-            )
-            fig.savefig(out_path, dpi=150, bbox_inches='tight')
-            plt.close(fig)
-            print(f"  saved → {out_path.relative_to(BASE_DIR)}")
-
-
-# ---------------------------------------------------------------------------
-# 3c1. Case study — Bamble area loading duration curves
-# ---------------------------------------------------------------------------
-
-BAMBLE_DURATION_CABLES = [
-    ('Bolvik - Rafnes del 1', 'grenland_rønningen_132',
-     'Grenland–Rønningen 132 kV path'),
-    ('Brevik - Rafnes',       'rønningen_brevik_132',
-     'Rønningen–Brevik 132 kV path'),
-    ('Hovholt - Brevik 1',    'brevik_hovholt_132',
-     'Brevik–Hovholt 132 kV path'),
-]
-
-
-def write_bamble_duration_curves(grid_label: str, results_dir: Path) -> None:
-    """One loading duration curve per Bamble-area regional cable, all four
-    scenarios overlaid. Daily mean of |signed flow| / s_nom."""
-    out_dir = results_dir / "thesis" / "case_studies"
-    out_dir.mkdir(parents=True, exist_ok=True)
-    print(f"\n=== Bamble cable duration curves — {grid_label} grid ===")
-
-    snom_series = _load_line_snom(results_dir)
-    for cable_name, slug, title_label in BAMBLE_DURATION_CABLES:
-        if cable_name not in snom_series.index:
-            print(f"  [skip] {cable_name} not in network_lines")
-            continue
-        snom = snom_series[cable_name]
-
-        fig, ax = plt.subplots(figsize=(6.5, 4.0))
-        for key, label in SCENARIOS.items():
-            flows = _load_line_flows(results_dir, key)
-            if flows is None or cable_name not in flows.columns:
+        labeled = set()
+        for bus, (lat, lon) in bus_latlon.items():
+            if not (lat_min <= lat <= lat_max and lon_min <= lon <= lon_max):
                 continue
-            hourly = 100 * flows[cable_name].abs() / snom
-            daily = hourly.resample('1D').mean()
-            loading = daily.sort_values(ascending=False)
-            x_pct = np.linspace(0, 100, len(loading))
-            ax.plot(x_pct, loading.values,
-                    color=SCENARIO_COLORS.get(key, '#444'),
-                    linewidth=2.5, label=label)
+            ax.plot(lon, lat, 's', color='#212121', markersize=5,
+                    markeredgecolor='white', markeredgewidth=0.4, zorder=5)
+            if bus not in BAMBLE_LABEL_BUSES:
+                continue
+            display = BAMBLE_STATION_DISPLAY.get(
+                bus, re.sub(r'_(420|300|145|132|66)$', '', bus))
+            if display in labeled:
+                continue
+            labeled.add(display)
+            ax.annotate(display, (lon, lat),
+                        fontsize=8, fontweight='bold', color='#212121',
+                        textcoords='offset points', xytext=(6, -7),
+                        bbox=dict(boxstyle='round,pad=0.2',
+                                  facecolor='white', edgecolor='#AAAAAA',
+                                  alpha=0.9),
+                        zorder=9)
 
-        ax.axhline(100, color='#888', linestyle='--', linewidth=0.8)
-        ax.set_xlabel('Fraction of year (%)')
-        ax.set_ylabel('Loading (%)')
-        ax.set_xlim(0, 100)
-        ax.set_ylim(0, 105)
-        ax.set_title(f'{title_label} ({grid_label} grid)')
-        ax.grid(True, linestyle=':', alpha=0.5)
-        ax.legend(fontsize=9, frameon=True, framealpha=0.9,
-                  edgecolor='#CCCCCC', loc='best')
+        legend_elements = [
+            mlines.Line2D([], [], color='#A5D6A7', lw=1.5, label='< 20%'),
+            mlines.Line2D([], [], color='#4CAF50', lw=2.0, label='20–50%'),
+            mlines.Line2D([], [], color='#F9A825', lw=2.5, label='50–70%'),
+            mlines.Line2D([], [], color='#EF6C00', lw=3.0, label='70–90%'),
+            mlines.Line2D([], [], color='#C62828', lw=3.5, label='> 90%'),
+            mlines.Line2D([], [], color='#4A4A4A', lw=1.0, marker='>',
+                          markersize=5, label='Power flow direction'),
+            mlines.Line2D([], [], marker='s', color='w',
+                          markerfacecolor='#212121', markersize=5,
+                          label='Station'),
+        ]
+        ax.legend(handles=legend_elements, loc='lower left', fontsize=8,
+                  framealpha=0.95, edgecolor='#CCCCCC',
+                  title='Line loading', title_fontsize=8.5)
+
+        snap_str = snap_dt.strftime('%Y-%m-%d %H:%M')
+        ax.set_title(f'Bamble — Line Loading\n{scen_label} — {snap_str}',
+                     fontsize=12, fontweight='bold', pad=10)
+        ax.set_xlabel('Longitude', fontsize=9)
+        ax.set_ylabel('Latitude', fontsize=9)
+        ax.set_xlim(lon_min, lon_max)
+        ax.set_ylim(lat_min, lat_max)
+        ax.tick_params(labelsize=8)
         fig.tight_layout()
 
-        out_path = out_dir / f"bamble_duration_{slug}_{grid_label}.png"
+        out_path = out_dir / (
+            f"bamble_snapshot_{scen_short[scen_key]}_{hour_key}_{grid_label}.png"
+        )
         fig.savefig(out_path, dpi=150, bbox_inches='tight')
         plt.close(fig)
         print(f"  saved → {out_path.relative_to(BASE_DIR)}")
 
 
 # ---------------------------------------------------------------------------
-# 3b3. Case study — Herøya peninsula peak/low demand-hour snapshots
+# Case study — Herøya peninsula peak/low demand-hour snapshots
 # ---------------------------------------------------------------------------
 
 # Tight peninsula bbox extended east to include Porsgrunn station; west edge
@@ -1504,7 +1102,10 @@ def _apply_perp_offset(lat0, lon0, lat1, lon1, sign):
 
 def write_heroya_snapshot_maps(grid_label: str, results_dir: Path) -> None:
     """Snapshot line-loading maps of the Herøya peninsula at the industry
-    peak demand hour and minimum demand hour. One PNG per (scenario, hour)."""
+    peak demand hour, current grid only. One PNG per scenario (IncDem and
+    co-located SMR), used in the thesis case study."""
+    if grid_label != 'current':
+        return
     from matplotlib.patches import FancyArrowPatch
 
     out_dir = results_dir / "thesis" / "case_studies"
@@ -1517,214 +1118,135 @@ def write_heroya_snapshot_maps(grid_label: str, results_dir: Path) -> None:
     lat_min, lat_max, lon_min, lon_max = HEROYA_SNAPSHOT_BBOX
 
     scen_short = {
-        '1_base':              'base',
         '2_increased_demand':  'incdem',
         '3_colocated_smr':     'smr',
-        '4_large_nuclear':     'ln',
     }
 
-    for scen_key, scen_label in SCENARIOS.items():
+    for scen_key in scen_short:
+        scen_label = SCENARIOS[scen_key]
         flows = _load_line_flows(results_dir, scen_key)
         if flows is None:
             continue
-        for hour_key, snap_dt in HEROYA_SNAPSHOT_HOURS[scen_key].items():
-            if snap_dt not in flows.index:
-                print(f"  [skip] {scen_key} hour {snap_dt} not in index")
+        snap_dt = HEROYA_SNAPSHOT_HOURS[scen_key]['peak']
+        if snap_dt not in flows.index:
+            print(f"  [skip] {scen_key} hour {snap_dt} not in index")
+            continue
+        hour_key = 'peak'
+
+        fig, ax = plt.subplots(figsize=(10, 7))
+        ax.set_facecolor('#F5F5F5')
+        mean_lat = (lat_min + lat_max) / 2
+        ax.set_aspect(1.0 / math.cos(math.radians(mean_lat)))
+
+        for km in kommune_polys:
+            ax.fill(km['lons'], km['lats'], color='#EEEEEE',
+                    edgecolor='#BDBDBD', linewidth=0.5, zorder=1)
+
+        for _, row in lines_df.iterrows():
+            line_name = row['line']
+            bus0, bus1 = row['bus0'], row['bus1']
+            if bus0 not in bus_latlon or bus1 not in bus_latlon:
                 continue
+            lat0, lon0 = bus_latlon[bus0]
+            lat1, lon1 = bus_latlon[bus1]
+            snom = row['s_nom']
+            v = VOLTAGE_MAP.get(int(snom), 132)
+            base_w = VOLTAGE_WIDTHS.get(v, 1.0)
+            p0 = flows.loc[snap_dt, line_name] if line_name in flows.columns else 0.0
+            loading = abs(p0) / snom if snom > 0 else 0.0
+            color, lw, alpha = _loading_style(loading, base_w)
+            sign = _heroya_offset_sign(line_name)
+            lat0o, lon0o, lat1o, lon1o = _apply_perp_offset(lat0, lon0, lat1, lon1, sign)
+            ax.plot([lon0o, lon1o], [lat0o, lat1o], color=color,
+                    linewidth=lw, alpha=alpha, zorder=3,
+                    solid_capstyle='round')
 
-            fig, ax = plt.subplots(figsize=(10, 7))
-            ax.set_facecolor('#F5F5F5')
-            mean_lat = (lat_min + lat_max) / 2
-            ax.set_aspect(1.0 / math.cos(math.radians(mean_lat)))
-
-            for km in kommune_polys:
-                ax.fill(km['lons'], km['lats'], color='#EEEEEE',
-                        edgecolor='#BDBDBD', linewidth=0.5, zorder=1)
-
-            for _, row in lines_df.iterrows():
-                line_name = row['line']
-                bus0, bus1 = row['bus0'], row['bus1']
-                if bus0 not in bus_latlon or bus1 not in bus_latlon:
+            if loading >= 0.15 and abs(p0) > 1e-6:
+                if p0 > 0:
+                    s_lon, s_lat, e_lon, e_lat = lon0o, lat0o, lon1o, lat1o
+                else:
+                    s_lon, s_lat, e_lon, e_lat = lon1o, lat1o, lon0o, lat0o
+                dx, dy = e_lon - s_lon, e_lat - s_lat
+                seg = math.hypot(dx, dy)
+                if seg < 1e-9:
                     continue
+                ux, uy = dx / seg, dy / seg
+                arrow_len = min(0.006, 0.22 * seg)
+                half = 0.5 * arrow_len
+                mid_lon = 0.5 * (s_lon + e_lon)
+                mid_lat = 0.5 * (s_lat + e_lat)
+                arrow = FancyArrowPatch(
+                    (mid_lon - ux * half, mid_lat - uy * half),
+                    (mid_lon + ux * half, mid_lat + uy * half),
+                    arrowstyle='-|>', mutation_scale=10,
+                    linewidth=1.0, color='#4A4A4A', alpha=0.8,
+                    zorder=8, shrinkA=0, shrinkB=0, clip_on=True)
+                ax.add_patch(arrow)
+
+        for _, row in links_df.iterrows():
+            bus0, bus1 = row['bus0'], row['bus1']
+            if bus0 in bus_latlon and bus1 in bus_latlon:
                 lat0, lon0 = bus_latlon[bus0]
                 lat1, lon1 = bus_latlon[bus1]
-                snom = row['s_nom']
-                v = VOLTAGE_MAP.get(int(snom), 132)
-                base_w = VOLTAGE_WIDTHS.get(v, 1.0)
-                p0 = flows.loc[snap_dt, line_name] if line_name in flows.columns else 0.0
-                loading = abs(p0) / snom if snom > 0 else 0.0
-                color, lw, alpha = _loading_style(loading, base_w)
-                sign = _heroya_offset_sign(line_name)
-                lat0o, lon0o, lat1o, lon1o = _apply_perp_offset(lat0, lon0, lat1, lon1, sign)
-                ax.plot([lon0o, lon1o], [lat0o, lat1o], color=color,
-                        linewidth=lw, alpha=alpha, zorder=3,
-                        solid_capstyle='round')
+                ax.plot([lon0, lon1], [lat0, lat1], color='#9E9E9E',
+                        linewidth=0.4, linestyle='--', alpha=0.4, zorder=2)
 
-                if loading >= 0.15 and abs(p0) > 1e-6:
-                    if p0 > 0:
-                        s_lon, s_lat, e_lon, e_lat = lon0o, lat0o, lon1o, lat1o
-                    else:
-                        s_lon, s_lat, e_lon, e_lat = lon1o, lat1o, lon0o, lat0o
-                    dx, dy = e_lon - s_lon, e_lat - s_lat
-                    seg = math.hypot(dx, dy)
-                    if seg < 1e-9:
-                        continue
-                    ux, uy = dx / seg, dy / seg
-                    arrow_len = min(0.006, 0.22 * seg)
-                    half = 0.5 * arrow_len
-                    mid_lon = 0.5 * (s_lon + e_lon)
-                    mid_lat = 0.5 * (s_lat + e_lat)
-                    arrow = FancyArrowPatch(
-                        (mid_lon - ux * half, mid_lat - uy * half),
-                        (mid_lon + ux * half, mid_lat + uy * half),
-                        arrowstyle='-|>', mutation_scale=10,
-                        linewidth=1.0, color='#4A4A4A', alpha=0.8,
-                        zorder=8, shrinkA=0, shrinkB=0, clip_on=True)
-                    ax.add_patch(arrow)
+        major = {'Porsgrunn', 'Herøy', 'Herøya_1', 'Herøya_2', 'Herøya_3',
+                 'Herøya_4', 'Knardalstrand', 'Roligheten'}
+        labeled = set()
+        for bus, (lat, lon) in bus_latlon.items():
+            if not (lat_min <= lat <= lat_max and lon_min <= lon <= lon_max):
+                continue
+            ax.plot(lon, lat, 's', color='#212121', markersize=5,
+                    markeredgecolor='white', markeredgewidth=0.4, zorder=5)
+            display = re.sub(r'_(420|300|145|132|66)$', '', bus)
+            if display in major and display not in labeled:
+                labeled.add(display)
+                ax.annotate(display, (lon, lat),
+                            fontsize=8, fontweight='bold', color='#212121',
+                            textcoords='offset points', xytext=(6, -7),
+                            bbox=dict(boxstyle='round,pad=0.2',
+                                      facecolor='white', edgecolor='#AAAAAA',
+                                      alpha=0.9),
+                            zorder=9)
 
-            for _, row in links_df.iterrows():
-                bus0, bus1 = row['bus0'], row['bus1']
-                if bus0 in bus_latlon and bus1 in bus_latlon:
-                    lat0, lon0 = bus_latlon[bus0]
-                    lat1, lon1 = bus_latlon[bus1]
-                    ax.plot([lon0, lon1], [lat0, lat1], color='#9E9E9E',
-                            linewidth=0.4, linestyle='--', alpha=0.4, zorder=2)
+        legend_elements = [
+            mlines.Line2D([], [], color='#A5D6A7', lw=1.5, label='< 20%'),
+            mlines.Line2D([], [], color='#4CAF50', lw=2.0, label='20–50%'),
+            mlines.Line2D([], [], color='#F9A825', lw=2.5, label='50–70%'),
+            mlines.Line2D([], [], color='#EF6C00', lw=3.0, label='70–90%'),
+            mlines.Line2D([], [], color='#C62828', lw=3.5, label='> 90%'),
+            mlines.Line2D([], [], color='#4A4A4A', lw=1.0, marker='>',
+                          markersize=5, label='Power flow direction'),
+            mlines.Line2D([], [], marker='s', color='w',
+                          markerfacecolor='#212121', markersize=5,
+                          label='Station'),
+        ]
+        ax.legend(handles=legend_elements, loc='lower left', fontsize=8,
+                  framealpha=0.95, edgecolor='#CCCCCC',
+                  title='Line loading', title_fontsize=8.5)
 
-            major = {'Porsgrunn', 'Herøy', 'Herøya_1', 'Herøya_2', 'Herøya_3',
-                     'Herøya_4', 'Knardalstrand', 'Roligheten'}
-            labeled = set()
-            for bus, (lat, lon) in bus_latlon.items():
-                if not (lat_min <= lat <= lat_max and lon_min <= lon <= lon_max):
-                    continue
-                ax.plot(lon, lat, 's', color='#212121', markersize=5,
-                        markeredgecolor='white', markeredgewidth=0.4, zorder=5)
-                display = re.sub(r'_(420|300|145|132|66)$', '', bus)
-                if display in major and display not in labeled:
-                    labeled.add(display)
-                    ax.annotate(display, (lon, lat),
-                                fontsize=8, fontweight='bold', color='#212121',
-                                textcoords='offset points', xytext=(6, -7),
-                                bbox=dict(boxstyle='round,pad=0.2',
-                                          facecolor='white', edgecolor='#AAAAAA',
-                                          alpha=0.9),
-                                zorder=9)
+        snap_str = snap_dt.strftime('%Y-%m-%d %H:%M')
+        ax.set_title(f'Herøya — Line Loading\n{scen_label} — {snap_str}',
+                     fontsize=12, fontweight='bold', pad=10)
+        ax.set_xlabel('Longitude', fontsize=9)
+        ax.set_ylabel('Latitude', fontsize=9)
+        ax.set_xlim(lon_min, lon_max)
+        ax.set_ylim(lat_min, lat_max)
+        ax.tick_params(labelsize=8)
+        fig.tight_layout()
 
-            legend_elements = [
-                mlines.Line2D([], [], color='#A5D6A7', lw=1.5, label='< 20%'),
-                mlines.Line2D([], [], color='#4CAF50', lw=2.0, label='20–50%'),
-                mlines.Line2D([], [], color='#F9A825', lw=2.5, label='50–70%'),
-                mlines.Line2D([], [], color='#EF6C00', lw=3.0, label='70–90%'),
-                mlines.Line2D([], [], color='#C62828', lw=3.5, label='> 90%'),
-                mlines.Line2D([], [], color='#4A4A4A', lw=1.0, marker='>',
-                              markersize=5, label='Power flow direction'),
-                mlines.Line2D([], [], marker='s', color='w',
-                              markerfacecolor='#212121', markersize=5,
-                              label='Station'),
-            ]
-            ax.legend(handles=legend_elements, loc='lower left', fontsize=8,
-                      framealpha=0.95, edgecolor='#CCCCCC',
-                      title='Line loading', title_fontsize=8.5)
+        out_path = out_dir / (
+            f"heroya_snapshot_{scen_short[scen_key]}_{hour_key}_{grid_label}.png"
+        )
+        fig.savefig(out_path, dpi=150, bbox_inches='tight')
+        plt.close(fig)
+        print(f"  saved → {out_path.relative_to(BASE_DIR)}")
 
-            snap_str = snap_dt.strftime('%Y-%m-%d %H:%M')
-            ax.set_title(f'Herøya — Line Loading\n{scen_label} — {snap_str}',
-                         fontsize=12, fontweight='bold', pad=10)
-            ax.set_xlabel('Longitude', fontsize=9)
-            ax.set_ylabel('Latitude', fontsize=9)
-            ax.set_xlim(lon_min, lon_max)
-            ax.set_ylim(lat_min, lat_max)
-            ax.tick_params(labelsize=8)
-            fig.tight_layout()
-
-            out_path = out_dir / (
-                f"heroya_snapshot_{scen_short[scen_key]}_{hour_key}_{grid_label}.png"
-            )
-            fig.savefig(out_path, dpi=150, bbox_inches='tight')
-            plt.close(fig)
-            print(f"  saved → {out_path.relative_to(BASE_DIR)}")
-
-
-
-def write_grid_comparison(current_dir: Path, future_dir: Path) -> None:
-    """Table showing lines with biggest mean-loading reduction from the
-    420 kV upgrade, averaged across all four scenarios."""
-    out_dir = current_dir / "thesis" / "congestion"
-    out_dir.mkdir(parents=True, exist_ok=True)
-    print("\n=== Current vs future grid comparison ===")
-
-    reductions: dict[str, list[float]] = {}
-    current_vals: dict[str, list[float]] = {}
-    future_vals: dict[str, list[float]] = {}
-
-    for key in SCENARIOS:
-        flows_c = _load_line_flows(current_dir, key)
-        snom_c = _load_line_snom(current_dir).reindex(flows_c.columns)
-        mean_c = (100 * flows_c.abs().div(snom_c, axis=1)).mean()
-
-        flows_f = _load_line_flows(future_dir, key)
-        snom_f = _load_line_snom(future_dir).reindex(flows_f.columns)
-        mean_f = (100 * flows_f.abs().div(snom_f, axis=1)).mean()
-
-        common = mean_c.index.intersection(mean_f.index)
-        for line in common:
-            reductions.setdefault(line, []).append(mean_c[line] - mean_f[line])
-            current_vals.setdefault(line, []).append(mean_c[line])
-            future_vals.setdefault(line, []).append(mean_f[line])
-
-    # Average across scenarios
-    avg_reduction = {line: np.mean(vals) for line, vals in reductions.items()}
-    avg_current = {line: np.mean(vals) for line, vals in current_vals.items()}
-    avg_future = {line: np.mean(vals) for line, vals in future_vals.items()}
-
-    # Lookup line endpoints to support a Grenland-only filter.
-    lines_df = pd.read_csv(current_dir / "network_lines.csv")
-    endpoints = {row['line']: (row['bus0'], row['bus1'])
-                 for _, row in lines_df.iterrows()}
-    grenland_set = set(GRENLAND_BUSES)
-
-    def _build_top_table(filter_fn, n=10) -> pd.DataFrame:
-        eligible = [(ln, red) for ln, red in avg_reduction.items() if filter_fn(ln)]
-        top = sorted(eligible, key=lambda x: x[1], reverse=True)[:n]
-        rows = []
-        for line, red in top:
-            rows.append({
-                'Line': line,
-                'Current (%)': round(avg_current[line], 1),
-                'Future (%)': round(avg_future[line], 1),
-                'Reduction (pp)': round(red, 1),
-            })
-        return pd.DataFrame(rows)
-
-    # Table 1: all of Telemark (top 10 mean-loading reductions).
-    table_all = _build_top_table(lambda ln: True)
-    _write_table(
-        table_all, out_dir, "grid_comparison",
-        caption="Lines with largest mean loading reduction from 420 kV upgrade (averaged across scenarios)",
-        label="tab:grid_comparison",
-    )
-    print("\n[All of Telemark]")
-    print(table_all.to_string(index=False))
-    print(f"  saved → {(out_dir / 'grid_comparison.tex').relative_to(BASE_DIR)}")
-
-    # Table 2: Grenland-touching lines only (at least one endpoint inside the
-    # Grenland boundary). Drops Vest-Telemark transit corridors.
-    def _grenland_line(ln: str) -> bool:
-        b0, b1 = endpoints.get(ln, ('', ''))
-        return (b0 in grenland_set) or (b1 in grenland_set)
-    table_gr = _build_top_table(_grenland_line)
-    _write_table(
-        table_gr, out_dir, "grid_comparison_grenland",
-        caption="Lines with largest mean loading reduction from 420 kV upgrade, "
-                "restricted to lines with at least one endpoint inside the "
-                "Grenland boundary (averaged across scenarios)",
-        label="tab:grid_comparison_grenland",
-    )
-    print("\n[Grenland-touching lines only]")
-    print(table_gr.to_string(index=False))
-    print(f"  saved → {(out_dir / 'grid_comparison_grenland.tex').relative_to(BASE_DIR)}")
 
 
 # ---------------------------------------------------------------------------
-# 4. Import / export
+# Helpers shared by other sections.
 # ---------------------------------------------------------------------------
 
 SCENARIO_COLORS = {
@@ -1735,34 +1257,6 @@ SCENARIO_COLORS = {
 }
 
 
-# ---------------------------------------------------------------------------
-# Helpers shared by corridor-level congestion analysis.
-# ---------------------------------------------------------------------------
-
-def _grenland_line_mask(loading: pd.DataFrame, lines_df: pd.DataFrame) -> list[str]:
-    endpoints = {row['line']: (row['bus0'], row['bus1'])
-                 for _, row in lines_df.iterrows()}
-    grenland_set = set(GRENLAND_BUSES)
-    return [ln for ln in loading.columns
-            if (endpoints.get(ln, ('', ''))[0] in grenland_set
-                or endpoints.get(ln, ('', ''))[1] in grenland_set)]
-
-
-def _loading_for_area(results_dir: Path, key: str, scope: str,
-                      lines_df: pd.DataFrame) -> pd.DataFrame | None:
-    loading = _loading_pct(results_dir, key)
-    if loading is None:
-        return None
-    if scope == 'grenland_only':
-        cols = _grenland_line_mask(loading, lines_df)
-        if not cols:
-            return None
-        loading = loading[cols]
-    return loading
-
-
-
-
 def _load_generators_p(results_dir: Path, key: str) -> pd.DataFrame | None:
     path = results_dir / f"generators-p_{key}.csv"
     if not path.exists():
@@ -1770,50 +1264,8 @@ def _load_generators_p(results_dir: Path, key: str) -> pd.DataFrame | None:
     return pd.read_csv(path, parse_dates=['snapshot']).set_index('snapshot')
 
 
-
-def _plot_exchange_weekly(results_dir: Path, out_path: Path) -> None:
-    """Weekly mean net exchange for all scenarios overlaid as filled areas
-    from zero, plus an outline line, in a single plot window."""
-    fig, ax = plt.subplots(figsize=(11, 5.5), constrained_layout=True)
-
-    plotted = False
-    for key, label in SCENARIOS.items():
-        df = _load_hourly(results_dir, key)
-        if df is None:
-            continue
-        weekly = df['net_external_mw'].resample('1W').mean()
-        color = SCENARIO_COLORS.get(key)
-        ax.fill_between(weekly.index, 0, weekly.values,
-                        color=color, alpha=0.25, linewidth=0)
-        ax.plot(weekly.index, weekly.values,
-                color=color, linewidth=1.4, label=label)
-        plotted = True
-
-    if not plotted:
-        plt.close(fig)
-        return
-
-    ax.axhline(0, color='black', linewidth=0.6)
-    ax.set_ylabel('Weekly mean net exchange (MW)   + import · − export')
-    ax.set_title('Weekly mean net exchange')
-    ax.grid(True, linestyle=':', alpha=0.5)
-    ax.xaxis.set_major_formatter(mdates.DateFormatter('%b'))
-    ax.legend(fontsize=9, frameon=False, loc='best')
-    fig.savefig(out_path, dpi=150, bbox_inches='tight')
-    plt.close(fig)
-
-
-def write_exchange(results_dir: Path) -> None:
-    out_dir = results_dir / "thesis" / "exchange"
-    out_dir.mkdir(parents=True, exist_ok=True)
-    print("\n=== Import / export ===")
-
-    _plot_exchange_weekly(results_dir, out_dir / "exchange_weekly.png")
-    print(f"  saved → {(out_dir / 'exchange_weekly.png').relative_to(BASE_DIR)}")
-
-
 # ---------------------------------------------------------------------------
-# 5. Generation vs demand at buses of interest (hour-of-day × day-of-year)
+# Generation vs demand at buses of interest (hour-of-day × day-of-year)
 # ---------------------------------------------------------------------------
 
 GRENLAND_BUSES = [
@@ -2035,89 +1487,12 @@ def write_area_balance(results_dir: Path) -> None:
     out_dir.mkdir(parents=True, exist_ok=True)
     print("\n=== Area balance ===")
 
-    summary_rows: list[dict] = []
     for area, buses in AREA_BUSES.items():
         totals = _grenland_supply_totals(results_dir, buses)
-        for key, t in totals.items():
-            gen_total = t['hydro'] + t['solar'] + t['nuclear']
-            summary_rows.append({
-                'Scenario':         SCENARIOS[key],
-                'Generation (GWh)': round(gen_total, 1),
-                'Demand (GWh)':     round(t['demand'], 1),
-                'Net (GWh)':        round(gen_total - t['demand'], 1),
-            })
-
         if totals and area == 'Grenland':
             out_path = out_dir / "grenland_supply_pies.png"
             _plot_grenland_supply_pies(totals, out_path)
             print(f"  saved → {out_path.relative_to(BASE_DIR)}")
-
-    if summary_rows:
-        summary = pd.DataFrame(summary_rows)
-        _write_table(
-            summary, out_dir, "area_balance_summary",
-            caption="Annual generation vs demand in Grenland",
-            label="tab:area_balance_current",
-        )
-        print("  summary:")
-        print(summary.to_string(index=False))
-
-
-# ---------------------------------------------------------------------------
-# 6. SMR vs Large Nuclear flow delta
-# ---------------------------------------------------------------------------
-
-def write_smr_vs_ln_delta(grid_label: str, results_dir: Path) -> None:
-    """Top-15 lines where co-located SMRs (scenario 3) and large nuclear
-    (scenario 4) differ most in mean loading. Positive delta = LN loads the
-    line more than SMR — i.e. distributed SMRs relieve it."""
-    out_dir = results_dir / "thesis" / "congestion"
-    out_dir.mkdir(parents=True, exist_ok=True)
-    print(f"\n=== SMR vs Large Nuclear flow delta — {grid_label} grid ===")
-
-    smr = _loading_pct(results_dir, '3_colocated_smr')
-    ln  = _loading_pct(results_dir, '4_large_nuclear')
-    if smr is None or ln is None:
-        print("  [skip] missing lines-p0 for scenario 3 or 4")
-        return
-
-    common = smr.columns.intersection(ln.columns)
-    smr_mean = smr[common].mean()
-    ln_mean  = ln[common].mean()
-    delta = ln_mean - smr_mean
-    top = delta.abs().sort_values(ascending=False).head(15).index
-
-    rows = []
-    for line in top:
-        rows.append({
-            'Line': line,
-            'SMR (%)': round(smr_mean[line], 1),
-            'Large nuclear (%)': round(ln_mean[line], 1),
-            'Delta (pp)': round(delta[line], 1),
-        })
-    table = pd.DataFrame(rows)
-    _write_table(
-        table, out_dir, f"smr_vs_ln_delta_{grid_label}",
-        caption=(f"Lines with the largest mean-loading change between "
-                 f"co-located SMRs and large nuclear ({grid_label} grid). "
-                 f"Positive values indicate the large-nuclear scenario loads "
-                 f"the line more — i.e. distributed SMRs relieve it."),
-        label=f"tab:smr_vs_ln_delta_{grid_label}",
-    )
-    print(table.to_string(index=False))
-    print(f"  saved → {(out_dir / f'smr_vs_ln_delta_{grid_label}.tex').relative_to(BASE_DIR)}")
-
-
-# ---------------------------------------------------------------------------
-# 7. Nuclear relief map (Grenland)
-# ---------------------------------------------------------------------------
-
-HEROYA_BUSES = [
-    'Herøya_3_300', 'Herøya_3_132', 'Herøy_300', 'Herøy_132',
-    'Herøya_1_132', 'Herøya_2_132', 'Herøya_4_132',
-    'Knardalstrand_132', 'Roligheten_132',
-    'Porsgrunn_132', 'Porsgrunn_300',
-]
 
 
 def _zoom_bbox(
@@ -2139,287 +1514,6 @@ def _zoom_bbox(
             min(lats) - pad_lat, max(lats) + pad_lat)
 
 
-def _relief_color_width(delta_pp: float, base_width: float
-                        ) -> tuple[str, float, float]:
-    """Map a mean-loading delta (pp, baseline minus scenario) to a colour,
-    width and alpha. Positive delta = relief (green); negative = extra load
-    (red); small delta = grey context."""
-    a = abs(delta_pp)
-    if a < 5:
-        return '#BDBDBD', base_width * 0.6, 0.35
-    if delta_pp > 0:
-        if a >= 30:   return '#1B5E20', base_width * 3.2, 0.95
-        if a >= 15:   return '#2E7D32', base_width * 2.4, 0.90
-        return '#66BB6A', base_width * 1.7, 0.80
-    else:
-        if a >= 30:   return '#B71C1C', base_width * 3.2, 0.95
-        if a >= 15:   return '#D32F2F', base_width * 2.4, 0.90
-        return '#EF5350', base_width * 1.7, 0.80
-
-
-def _plot_relief_panel(
-    ax,
-    results_dir: Path,
-    scenario_key: str,
-    baseline_key: str,
-    title: str,
-    bbox: tuple[float, float, float, float],
-    bus_latlon: dict,
-    lines_df: pd.DataFrame,
-    links_df: pd.DataFrame,
-    kommune_polys: list,
-    annotate_threshold_pp: float = 10.0,
-) -> None:
-    lon_min, lon_max, lat_min, lat_max = bbox
-    ax.set_facecolor('#F5F5F5')
-
-    mean_lat = 0.5 * (lat_min + lat_max)
-    lon_correction = np.cos(np.deg2rad(mean_lat))
-    if lon_correction <= 0 or np.isnan(lon_correction):
-        lon_correction = np.cos(np.deg2rad(59.0))
-    ax.set_aspect(1.0 / lon_correction)
-    ax.set_xlim(lon_min, lon_max)
-    ax.set_ylim(lat_min, lat_max)
-
-    # Kommune boundaries
-    for km in kommune_polys:
-        ax.fill(km['lons'], km['lats'], color='#EEEEEE',
-                edgecolor='#BDBDBD', linewidth=0.5, zorder=1)
-        cx, cy = np.mean(km['lons']), np.mean(km['lats'])
-        if lon_min < cx < lon_max and lat_min < cy < lat_max:
-            ax.text(cx, cy, km['name'], fontsize=6, ha='center', va='center',
-                    color='#9E9E9E', fontstyle='italic', zorder=2)
-
-    # Mean loading per line
-    base = _loading_pct(results_dir, baseline_key)
-    scen = _loading_pct(results_dir, scenario_key)
-    if base is None or scen is None:
-        ax.set_title(f"{title} — missing data", fontsize=10)
-        return
-    common = base.columns.intersection(scen.columns)
-    delta = base[common].mean() - scen[common].mean()  # >0 = relief
-
-    for _, row in lines_df.iterrows():
-        line_name = row['line']
-        bus0, bus1 = row['bus0'], row['bus1']
-        if bus0 not in bus_latlon or bus1 not in bus_latlon:
-            continue
-        lat0, lon0 = bus_latlon[bus0]
-        lat1, lon1 = bus_latlon[bus1]
-        v = VOLTAGE_MAP.get(int(row['s_nom']), 132)
-        base_width = VOLTAGE_WIDTHS.get(v, 1.0)
-        d_pp = float(delta.get(line_name, 0.0))
-        color, width, alpha = _relief_color_width(d_pp, base_width)
-        ax.plot([lon0, lon1], [lat0, lat1], color=color,
-                linewidth=width, alpha=alpha, zorder=3,
-                solid_capstyle='round')
-
-        if abs(d_pp) >= annotate_threshold_pp:
-            mid_lon = 0.5 * (lon0 + lon1)
-            mid_lat = 0.5 * (lat0 + lat1)
-            if not (lon_min < mid_lon < lon_max
-                    and lat_min < mid_lat < lat_max):
-                continue
-            sign = '+' if d_pp > 0 else '−'
-            text_color = '#1B5E20' if d_pp > 0 else '#B71C1C'
-            ax.annotate(f'{sign}{abs(d_pp):.0f}', (mid_lon, mid_lat),
-                        fontsize=6, fontweight='bold', color=text_color,
-                        textcoords='offset points', xytext=(4, 3),
-                        bbox=dict(boxstyle='round,pad=0.1',
-                                  facecolor='white', edgecolor='none',
-                                  alpha=0.85),
-                        zorder=10)
-
-    # Transformer links
-    for _, row in links_df.iterrows():
-        bus0, bus1 = row['bus0'], row['bus1']
-        if bus0 in bus_latlon and bus1 in bus_latlon:
-            lat0, lon0 = bus_latlon[bus0]
-            lat1, lon1 = bus_latlon[bus1]
-            ax.plot([lon0, lon1], [lat0, lat1], color='#9E9E9E',
-                    linewidth=0.4, linestyle='--', alpha=0.4, zorder=2)
-
-    # Bus markers and labels for major Grenland stations
-    labeled = set()
-    for bus, (lat, lon) in bus_latlon.items():
-        if not (lon_min < lon < lon_max and lat_min < lat < lat_max):
-            continue
-        if bus.startswith('EXT_'):
-            ax.plot(lon, lat, '^', color='#FF5722', markersize=4,
-                    markeredgecolor='white', markeredgewidth=0.3,
-                    alpha=0.6, zorder=5)
-        else:
-            ax.plot(lon, lat, 's', color='#212121', markersize=4,
-                    markeredgecolor='white', markeredgewidth=0.3, zorder=5)
-            display = re.sub(r'_(420|300|145|132|66)$', '', bus)
-            if display in MAJOR_STATIONS and display not in labeled:
-                labeled.add(display)
-                ax.annotate(display, (lon, lat),
-                            fontsize=7, fontweight='bold', color='#212121',
-                            textcoords='offset points', xytext=(5, -6),
-                            bbox=dict(boxstyle='round,pad=0.15',
-                                      facecolor='white', edgecolor='none',
-                                      alpha=0.85),
-                            zorder=9)
-
-    ax.set_title(title, fontsize=11, fontweight='bold')
-    ax.set_xlabel('Longitude', fontsize=8)
-    ax.set_ylabel('Latitude', fontsize=8)
-    ax.tick_params(labelsize=7)
-
-
-RELIEF_LEGEND_ELEMENTS = [
-    mlines.Line2D([], [], color='#2E7D32', lw=3.5, label='Relief'),
-    mlines.Line2D([], [], color='#D32F2F', lw=3.5, label='Extra load'),
-    mlines.Line2D([], [], color='#BDBDBD', lw=1.5, label='|Δ| < 5 pp'),
-]
-
-
-def _save_relief_figure(
-    results_dir: Path,
-    scenario_key: str,
-    baseline_key: str,
-    grid_label: str,
-    scenario_label: str,
-    area_label: str,
-    bbox: tuple[float, float, float, float],
-    bus_latlon: dict,
-    lines_df: pd.DataFrame,
-    links_df: pd.DataFrame,
-    kommune_polys: list,
-    out_path: Path,
-) -> None:
-    fig, ax = plt.subplots(figsize=(8, 8))
-    _plot_relief_panel(
-        ax, results_dir, scenario_key, baseline_key,
-        f'{scenario_label} vs Increased demand — {area_label} '
-        f'({grid_label} grid)',
-        bbox, bus_latlon, lines_df, links_df, kommune_polys,
-    )
-    fig.legend(handles=RELIEF_LEGEND_ELEMENTS, loc='lower center', ncol=3,
-               fontsize=12, frameon=True, edgecolor='#CCCCCC',
-               bbox_to_anchor=(0.5, 0.0))
-    fig.tight_layout(rect=(0, 0.06, 1, 1))
-    fig.savefig(out_path, dpi=200, bbox_inches='tight', facecolor='white')
-    plt.close(fig)
-
-
-def write_nuclear_relief_map(grid_label: str, results_dir: Path) -> None:
-    """Per-scenario, per-area maps showing where each nuclear scenario
-    (SMR, Large nuclear) relieves or further loads the network compared
-    with the increased-demand baseline (no nuclear)."""
-    out_dir = results_dir / "thesis" / "congestion"
-    out_dir.mkdir(parents=True, exist_ok=True)
-    print(f"\n=== Nuclear relief maps — {grid_label} grid ===")
-
-    buses_df, lines_df, links_df, bus_latlon = _load_network_static(results_dir)
-    kommune_polys = load_kommune_polys()
-
-    areas = {
-        'grenland': ('Grenland', GRENLAND_BUSES, 0.20, 0.40),
-        'heroya':   ('Herøya',   HEROYA_BUSES,   0.05, 0.10),
-    }
-    scenarios = {
-        'smr': ('3_colocated_smr', 'Co-located SMRs'),
-        'ln':  ('4_large_nuclear', 'Large nuclear'),
-    }
-
-    for area_key, (area_label, bus_list, pad_lat, pad_lon) in areas.items():
-        bbox = _zoom_bbox(bus_latlon, bus_list, pad_lat, pad_lon)
-        for scen_short, (scen_key, scen_label) in scenarios.items():
-            out_path = out_dir / (
-                f"nuclear_relief_{area_key}_{scen_short}_{grid_label}.png"
-            )
-            _save_relief_figure(
-                results_dir, scen_key, '2_increased_demand', grid_label,
-                scen_label, area_label, bbox, bus_latlon,
-                lines_df, links_df, kommune_polys, out_path,
-            )
-            print(f"  saved → {out_path.relative_to(BASE_DIR)}")
-
-
-# ---------------------------------------------------------------------------
-# 8. Curtailment check
-# ---------------------------------------------------------------------------
-
-CURTAILMENT_TOL_MW = 0.1  # ignore numerical noise below this
-
-
-def _scenario_curtailment(
-    results_dir: Path,
-    scenario_key: str,
-) -> dict | None:
-    """Per-carrier curtailment: available (p_nom × p_max_pu) − dispatched."""
-    scen_dir = _scenarios_dir_for(results_dir) / scenario_key
-    if not scen_dir.exists():
-        return None
-    gens = pd.read_csv(scen_dir / "generators.csv")
-    pmax = pd.read_csv(scen_dir / "generators-p_max_pu.csv", index_col=0)
-    p = _load_generators_p(results_dir, scenario_key)
-    if p is None:
-        return None
-
-    out: dict = {}
-    for carrier in ('hydro', 'solar'):
-        names = gens.loc[gens['carrier'] == carrier, 'name'].tolist()
-        names = [n for n in names if n in p.columns and n in pmax.columns]
-        if not names:
-            out[carrier] = (0.0, 0)
-            continue
-        p_nom = gens.set_index('name').loc[names, 'p_nom']
-        available = pmax[names].mul(p_nom, axis=1)
-        dispatched = p[names].copy()
-        # Align indices: pmax uses integer hour, p uses timestamps. Reset to
-        # positional comparison.
-        avail_arr = available.values
-        disp_arr  = dispatched.values
-        n = min(len(avail_arr), len(disp_arr))
-        spill = np.maximum(avail_arr[:n] - disp_arr[:n], 0.0)
-        # Spill below tolerance is numerical noise.
-        spill_per_hour = spill.sum(axis=1)
-        total_spill_gwh = spill_per_hour.sum() / 1000
-        hours_with_spill = int((spill_per_hour > CURTAILMENT_TOL_MW).sum())
-        out[carrier] = (round(total_spill_gwh, 2), hours_with_spill)
-    return out
-
-
-def write_curtailment(grid_label: str, results_dir: Path) -> None:
-    out_dir = results_dir / "thesis" / "curtailment"
-    out_dir.mkdir(parents=True, exist_ok=True)
-    print(f"\n=== Curtailment — {grid_label} grid ===")
-
-    rows = []
-    for key, label in SCENARIOS.items():
-        result = _scenario_curtailment(results_dir, key)
-        if result is None:
-            print(f"  [skip] {key}: missing scenario or results data")
-            continue
-        hydro_gwh, hydro_h = result.get('hydro', (0.0, 0))
-        solar_gwh, solar_h = result.get('solar', (0.0, 0))
-        rows.append({
-            'Scenario':           label,
-            'Hydro spill (GWh)':  hydro_gwh,
-            'Hydro spill (h)':    hydro_h,
-            'Solar spill (GWh)':  solar_gwh,
-            'Solar spill (h)':    solar_h,
-        })
-
-    if not rows:
-        print("  no scenarios produced curtailment data")
-        return
-
-    table = pd.DataFrame(rows)
-    _write_table(
-        table, out_dir, f"curtailment_summary_{grid_label}",
-        caption=(f"Renewable curtailment per scenario ({grid_label} grid). "
-                 f"Spill = (p\\_nom × p\\_max\\_pu) − dispatched, summed over "
-                 f"hydro and solar generators."),
-        label=f"tab:curtailment_{grid_label}",
-    )
-    print(table.to_string(index=False))
-    print(f"  saved → {(out_dir / f'curtailment_summary_{grid_label}.tex').relative_to(BASE_DIR)}")
-
-
 # ---------------------------------------------------------------------------
 # Entry point
 # ---------------------------------------------------------------------------
@@ -2429,36 +1523,16 @@ def _section_registry() -> dict:
     cur = GRIDS['current']
     fut = GRIDS['future']
     return {
-        'energy_balance':           lambda: write_energy_balance(cur),
-        'dispatch':                 lambda: write_dispatch_plots(cur),
-        'smr_hour_of_day':          lambda: write_smr_hour_of_day(cur),
-        'exchange':                 lambda: write_exchange(cur),
-        'area_balance':             lambda: write_area_balance(cur),
-        'congestion_current':       lambda: write_congestion('current', cur),
-        'congestion_future':        lambda: write_congestion('future',  fut),
-        'congestion_maps_current':  lambda: write_congestion_maps('current', cur),
-        'congestion_maps_future':   lambda: write_congestion_maps('future',  fut),
-        'smr_vs_ln_current':        lambda: write_smr_vs_ln_delta('current', cur),
-        'smr_vs_ln_future':         lambda: write_smr_vs_ln_delta('future',  fut),
-        'nuclear_relief_current':   lambda: write_nuclear_relief_map('current', cur),
-        'nuclear_relief_future':    lambda: write_nuclear_relief_map('future',  fut),
-        'curtailment_current':      lambda: write_curtailment('current', cur),
-        'curtailment_future':       lambda: write_curtailment('future',  fut),
-        'gromstul_duration_current':lambda: write_gromstul_duration_curve('current', cur),
-        'gromstul_duration_future': lambda: write_gromstul_duration_curve('future',  fut),
-        'heroya_duration_current':  lambda: write_heroya_duration_curves('current', cur),
-        'heroya_duration_future':   lambda: write_heroya_duration_curves('future',  fut),
-        'heroya_snapshot_current':  lambda: write_heroya_snapshot_maps('current', cur),
-        'heroya_snapshot_future':   lambda: write_heroya_snapshot_maps('future',  fut),
-        'bamble_duration_current':  lambda: write_bamble_duration_curves('current', cur),
-        'bamble_duration_future':   lambda: write_bamble_duration_curves('future',  fut),
-        'bamble_snapshot_current':  lambda: write_bamble_snapshot_maps('current', cur),
-        'bamble_snapshot_future':   lambda: write_bamble_snapshot_maps('future',  fut),
-        'grid_comparison':          lambda: write_grid_comparison(cur, fut),
+        'dispatch':                   lambda: write_dispatch_plots(cur),
+        'area_balance':               lambda: write_area_balance(cur),
+        'congestion_current':         lambda: write_congestion('current', cur),
+        'congestion_future':          lambda: write_congestion('future',  fut),
+        'congestion_maps_current':    lambda: write_congestion_maps('current', cur),
+        'congestion_maps_future':     lambda: write_congestion_maps('future',  fut),
+        'heroya_snapshot_current':    lambda: write_heroya_snapshot_maps('current', cur),
+        'bamble_snapshot_current':    lambda: write_bamble_snapshot_maps('current', cur),
         'corridor_highlight_current': lambda: write_corridor_highlight_map('current', cur),
         'corridor_highlight_future':  lambda: write_corridor_highlight_map('future',  fut),
-        'corridor_ldc_current':       lambda: write_corridor_ldc('current', cur),
-        'corridor_ldc_future':        lambda: write_corridor_ldc('future',  fut),
     }
 
 
