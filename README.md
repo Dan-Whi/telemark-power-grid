@@ -19,7 +19,7 @@ This project models the transmission (420/300 kV) and regional (132/66 kV) power
 | Co-located SMRs | 17,820 | 13,672 | 6,934 | 47 |
 | Large nuclear | 17,820 | 13,674 | 7,511 | 47 |
 
-Hydro production (13,672 GWh) matches the reported 2024 Telemark production (~13,550 GWh) within approximately 1%.
+Hydro production (13,672 GWh) matches the reported 2024 Telemark production (~13,550 GWh) within 2%.
 
 ### Future grid (Statnett 420 kV upgrades)
 
@@ -27,11 +27,11 @@ Hydro production (13,672 GWh) matches the reported 2024 Telemark production (~13
 
 ![Telemark future grid network topology](scripts/telemark_grid_map_future.png)
 
-Energy balances on the future grid are **essentially identical** to the current grid — transmission capacity is not the binding constraint on total dispatch in either case, so hydro output, nuclear output, imports and exports match across all four scenarios within rounding. The effect of the 420 kV upgrades shows up instead as reduced line loading/congestion relief on transmission corridors.
+Energy balances on the future grid are **essentially identical** to the current grid — transmission capacity is not the binding constraint on total dispatch in either case, so hydro output, nuclear output, imports and exports match across all four scenarios within rounding. The effect of the 420 kV upgrades shows up instead as reduced line loading on transmission corridors.
 
 **Note on model scope:** external grid connections are represented as price taking boundary generators in their respective Nord Pool bidding zones (NO1 or NO2), with hourly day-ahead prices from ENTSO-E driving import/export behaviour. but the model still only optimises Telemark's local balance — it does not optimise the surrounding Nordic system.
 
-Four external buses that tie into hydro-rich NO2 areas to the north-west (Rjukan/Kvilldal, Kvanndal, Førre, Holen) are modelled as **import-only**. In reality these corridors feed into the Ulla-Førre, Sira-Kvina and Otra/Setesdalen hydro complexes, which already export power themselves and cannot realistically absorb Telemark's surplus. A uniform-price model without representation of NO2-internal congestion would otherwise use these lines as unlimited sinks, saturating them at full capacity year-round. Blocking export on these four buses removes fictitious annual export though those corridors. All other external connections remain bi-directional. This is a simplification made in model.
+Four external buses that tie into hydro-rich NO2 areas to the north-west (Rjukan/Kvilldal, Kvanndal, Førre, Holen) are modelled as **import-only**. In reality these corridors feed into the Ulla-Førre, Sira-Kvina and Otra/Setesdalen hydro complexes, which already export power themselves and realistically wont Telemark's surplus. A uniform-price model without representation of NO2-internal congestion would otherwise use these lines as unlimited sinks, saturating them at full capacity year-round. Blocking export on these four buses removes fictitious annual export though those corridors. All other external connections remain bi-directional. This is a simplification made in model.
 
 ## Model components
 
@@ -46,9 +46,9 @@ Four external buses that tie into hydro-rich NO2 areas to the north-west (Rjukan
 ## Scenarios
 
 1. **Base case** — Current 2024 demand with existing hydro + solar generation
-2. **Increased demand** — Porsgrunn industry ×4.12, Bamble industry ×2.16, datacenter 840 MW (80% CF) at Gromstul (Porjections taken from Norcosult report)
-3. **Co-located SMRs** — Increased demand + 3×300 MW SMRs at Herøya, Gromstul and Bamble (Rønningen) with staggered 25-day planned outages (only one unit offline at a time, ~88% CF each)
-4. **Large nuclear** — Increased demand + 1000 MW conventional nuclear at the Rød 420 kV transmission hub (~90% CF, 35-day planned outage)
+2. **Increased demand** — Porsgrunn industry ×4.12, Bamble industry ×2.16, datacenter 840 MW at Gromstul (Porjections taken from Norcosult (Ny energiproduksjon og energieffektivisering i Grenland) report
+3. **Co-located SMRs** — Increased demand + 3×300 MW SMRs at Herøya, Gromstul and Bamble (Rønningen) with staggered 25-day planned outages (only one unit offline at a time)
+4. **Large nuclear** — Increased demand + 1000 MW conventional nuclear at the Rød 420 kV transmission hub (35-day planned outage)
 
 ## Project structure
 

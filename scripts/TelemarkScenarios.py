@@ -47,7 +47,7 @@ DATACENTER_MW = DATACENTER_FULL_CAPACITY_MW * DATACENTER_CAPACITY_FACTOR  # 672 
 
 # SMRs (Small Modular Reactors)
 SMR_CAPACITY_MW = 300.0
-SMR_HEROYA_BUS     = 'Herøya_3_132'                  # Porsgrunn industry (central node, 95% feed)
+SMR_HEROYA_BUS     = 'Herøya_3_132'                  # Porsgrunn industry (central node)
 SMR_DATACENTER_BUS = 'Gromstul_132'                  # Google datacenter
 SMR_BAMBLE_BUS     = 'RØNNINGEN_TRANSFORMATORSTASJON' # Bamble industry
 
@@ -57,8 +57,8 @@ LARGE_NUCLEAR_BUS = 'Rød_420'
 
 # Nuclear availability / planned outage.
 # Plants run at 100% except for an annual refueling/maintenance outage.
-# Scenario 4 (large nuclear): single 35-day outage in early summer (~90% CF).
-# Scenario 3 (SMRs): three staggered 25-day outages so only one of the three
+# (large nuclear): single 35-day outage in early summer (~90% CF).
+# (SMRs): three staggered 25-day outages so only one of the three
 # units is offline at a time. Each unit's window is the lowest 25-day rolling
 # load window for its region in 2024 (subject to non-overlap):
 #   - Datacenter : Jun 01 - Jun 25  (datacenter load is flat, so system-wide
